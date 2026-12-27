@@ -203,10 +203,10 @@ export const ProviderDisplayName: Record<string, string> = {
 /**
  * External informational pages linked from the footer
  */
-export const STATUS_PAGE_URL = 'https://status.tb.pro/';
-export const IDEAS_PAGE_URL = 'https://ideas.tb.pro/';
-export const PRIVACY_POLICY_URL = 'https://tb.pro/privacy';
-export const TERMS_URL = 'https://tb.pro/terms';
+export const STATUS_PAGE_URL = 'https://github.com/Sleepy2608/FabRoom';
+export const IDEAS_PAGE_URL = 'https://github.com/Sleepy2608/FabRoom/issues';
+export const PRIVACY_POLICY_URL = 'https://github.com/Sleepy2608/FabRoom';
+export const TERMS_URL = 'https://github.com/Sleepy2608/FabRoom';
 
 export default {
   AlertSchemes,

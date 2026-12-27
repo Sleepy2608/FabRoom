@@ -1,23 +1,13 @@
 <script setup lang="ts">
-import { inject } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useUserStore } from '@/stores/user-store';
-import { StandardFooter } from '@thunderbirdops/services-ui';
-import { supportUrlKey, tbProUrlKey } from '@/keys';
-import { STATUS_PAGE_URL, IDEAS_PAGE_URL, PRIVACY_POLICY_URL, TERMS_URL } from '@/definitions';
-
-const tbProUrl = inject(tbProUrlKey);
-const supportUrl = inject(supportUrlKey);
 
 const { t } = useI18n();
 const userStore = useUserStore();
-
 const { authenticated: isAuthenticated } = storeToRefs(userStore);
 
-const appointmentNotLoggedInNavItems = [{ route: tbProUrl, i18nKey: 'exploreThundermail', external: true }];
-
-const appointmentLoggedInNavItems = [
+const navItems = [
   { route: 'dashboard', i18nKey: 'calendar' },
   { route: 'availability', i18nKey: 'availability' },
   { route: 'bookings', i18nKey: 'bookings' },
@@ -26,151 +16,121 @@ const appointmentLoggedInNavItems = [
 </script>
 
 <template>
-  <StandardFooter contributeToThisSiteUrl="https://github.com/Sleepy2608/FabRoom">
-    <template #default>
-      <nav class="appointment-navigation">
-        <div class="top-row">
-          <img src="@/assets/svg/thunderbird-logo.svg" :alt="$t('label.thunderbirdLogo')" />
-
-          <ul v-if="isAuthenticated">
-            <li v-for="navItem in appointmentLoggedInNavItems" :key="navItem.route">
-              <router-link :to="navItem.route">
-                {{ t(`label.${navItem.i18nKey}`) }}
-              </router-link>
-            </li>
-          </ul>
-
-          <ul v-else>
-            <li v-for="navItem in appointmentNotLoggedInNavItems" :key="navItem.route">
-              <a v-if="navItem.external" :href="navItem.route">
-                {{ t(`label.${navItem.i18nKey}`) }}
-              </a>
-
-              <router-link v-else :to="navItem.route">
-                {{ t(`label.${navItem.i18nKey}`) }}
-              </router-link>
-            </li>
-          </ul>
+  <footer class="fabroom-footer">
+    <div class="fabroom-footer-inner">
+      <div class="top-row">
+        <div class="brand-lockup">
+          <span class="brand-name">FabRoom</span>
+          <span class="brand-sub">Innovation Center Room Booking</span>
         </div>
 
-        <ul v-if="isAuthenticated" class="default-links">
-          <li>
-            <a :href="STATUS_PAGE_URL" target="_blank" rel="noopener noreferrer">
-              {{ t('label.status') }}
-            </a>
-          </li>
-          <li>
-            <a :href="supportUrl" target="_blank" rel="noopener noreferrer">
-              {{ t('label.needHelpVisitSupport') }}
-            </a>
-          </li>
-          <li>
-            <a :href="IDEAS_PAGE_URL" target="_blank" rel="noopener noreferrer">
-              {{ t('label.ideas') }}
-            </a>
-          </li>
-        </ul>
-      </nav>
-    </template>
+        <nav v-if="isAuthenticated" class="footer-nav">
+          <router-link v-for="item in navItems" :key="item.route" :to="item.route">
+            {{ t(`label.${item.i18nKey}`) }}
+          </router-link>
+        </nav>
 
-    <template #privacyPolicy>
-      <a :href="PRIVACY_POLICY_URL" target="_blank" rel="noopener noreferrer">
-        {{ t('label.privacyPolicy') }}
-      </a>
-    </template>
+        <nav v-else class="footer-nav">
+          <a href="https://github.com/Sleepy2608/FabRoom" target="_blank" rel="noopener noreferrer">
+            GitHub
+          </a>
+        </nav>
+      </div>
 
-    <template #legal>
-      <a :href="TERMS_URL" target="_blank" rel="noopener noreferrer">
-        {{ t('label.legal') }}
-      </a>
-    </template>
-  </StandardFooter>
+      <div class="bottom-row">
+        <span>FabRoom - Trung tâm Đổi mới Sáng tạo.</span>
+        <a href="https://github.com/Sleepy2608/FabRoom" target="_blank" rel="noopener noreferrer">
+          FabRoom Repository
+        </a>
+      </div>
+    </div>
+  </footer>
 </template>
 
 <style scoped>
 @import '@/assets/styles/custom-media.pcss';
 
-.appointment-navigation {
+.fabroom-footer {
+  width: 100%;
+  background: #141821;
+  color: #cbd5e1;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 2rem 1.5rem;
+}
+
+.fabroom-footer-inner {
+  max-width: 1200px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  align-items: start;
-  gap: 1.75rem;
+  gap: 1.25rem;
+}
 
-  .top-row {
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    width: 100%;
+.top-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+}
 
-    img {
-      margin-block-end: 2rem;
-    }
-  }
+.brand-lockup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
 
-  ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    font-family: metropolis;
-    font-weight: 600;
-    font-size: 0.8125rem;
-    text-transform: uppercase;
+.brand-name {
+  font-family: metropolis, Inter, sans-serif;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
 
-    /* FIXME: This should be a var but we don't have a background
-    for the footer in light mode yet so it is not readable if not white-ish */
-    color: white;
-  }
+.brand-sub {
+  font-size: 0.8125rem;
+  color: #94a3b8;
+}
 
-  .default-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    font-family: Inter, sans-serif;
-    font-weight: 400;
-    font-size: 0.6875rem;
-    text-transform: none;
-    color: var(--colour-ti-secondary-dark);
+.footer-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
 
-    li {
-      display: flex;
-      align-items: center;
+.footer-nav a {
+  color: #e2e8f0;
+  text-decoration: none;
+}
 
-      &:not(:last-child)::after {
-        content: '|';
-        margin-inline-start: 0.5rem;
-      }
-    }
+.footer-nav a:hover {
+  color: #58c9ff;
+}
 
-    a {
-      text-decoration: underline;
-      color: inherit;
-    }
-  }
+.bottom-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.75rem;
+  color: #94a3b8;
+}
+
+.bottom-row a {
+  color: #cbd5e1;
+  text-decoration: underline;
 }
 
 @media (--md) {
-  .appointment-navigation {
-    gap: 0.75rem;
-
-    .top-row {
-      flex-direction: row;
-      align-items: center;
-      justify-content: space-between;
-      height: 61px;
-
-      img {
-        margin-block-end: 0;
-      }
-    }
-
-    .default-links {
-      width: 100%;
-      justify-content: flex-end;
-    }
-
-    ul {
-      gap: 3rem;
-    }
+  .top-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 }
 </style>

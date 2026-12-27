@@ -1,11 +1,11 @@
 {
   "app": {
-    "description": "Thunderbird Appointment makes it easy to find a time to meet. So you can ditch the admin and streamline your day.",
+    "description": "FabRoom makes it easy to find a time to meet. So you can ditch the admin and streamline your day.",
     "javascriptRequired": "We're sorry but this application doesn't work properly without JavaScript enabled. Please enable it to continue.",
     "pageDescription": "@:app.tagline @:app.description",
-    "pageTitle": "Appointment – Thunderbird",
+    "pageTitle": "FabRoom",
     "tagline": "Plan less. Do more.",
-    "title": "Thunderbird Appointment"
+    "title": "FabRoom"
   },
   "calDAVForm": {
     "help": {
@@ -35,20 +35,20 @@
   },
   "docs": {
     "zoom": {
-      "connectConfirmation": "If you grant access, you’ll return to Thunderbird Appointment and your Zoom account will appear under {videoMeeting}.",
-      "connectInstructions": "Sign in to Thunderbird Appointment and open {connectedApplications}. Under {videoMeeting}, click “{connectZoom}”. Zoom will ask whether to let Thunderbird Appointment access your Zoom account.",
+      "connectConfirmation": "If you grant access, you’ll return to FabRoom and your Zoom account will appear under {videoMeeting}.",
+      "connectInstructions": "Sign in to FabRoom and open {connectedApplications}. Under {videoMeeting}, click “{connectZoom}”. Zoom will ask whether to let FabRoom access your Zoom account.",
       "connecting": "Connecting your Zoom Account",
-      "deleteAccount": "You can delete your Thunderbird Appointment account.",
+      "deleteAccount": "You can delete your FabRoom account.",
       "disconnectButton": "In {connectedApplications}, open the menu next to your Zoom account, choose {remove}, then confirm with {disconnect}.",
-      "disconnectInZoom": "In Zoom's settings you can remove authorization to Thunderbird Appointment.",
+      "disconnectInZoom": "In Zoom's settings you can remove authorization to FabRoom.",
       "disconnectInstructions": "If at any-time you want to disconnect your Zoom account you may do the following:",
-      "disconnectResult": "In any of these cases any references to your Zoom account will be removed from Thunderbird Appointment.",
+      "disconnectResult": "In any of these cases any references to your Zoom account will be removed from FabRoom.",
       "disconnecting": "Disconnecting your Zoom Account",
       "enableInstructions": "Open {availability}. Under {bookingPageDetails}, make sure {autoGenerateZoomLinks} is selected. If you change the setting, click {saveChanges}.",
       "enableIntro": "After connecting Zoom, you can manage automatic meeting links for your booking page.",
       "enabling": "Enabling Meeting Link Generation",
-      "intro": "You can optionally connect your {zoom} account to Thunderbird Appointment to generate one-time meeting links after a booking has been confirmed.",
-      "title": "Using Zoom with Thunderbird Appointment",
+      "intro": "You can optionally connect your {zoom} account to FabRoom to generate one-time meeting links after a booking has been confirmed.",
+      "title": "Using Zoom with FabRoom",
       "troubleshooting": "Troubleshooting",
       "troubleshootingInstructions": "Having an issue with our Zoom integration? Feel free to {contact} with details and we'll get back to you as soon as we can.",
       "troubleshootingInstructionsContact": "contact us"
@@ -91,10 +91,10 @@
     }
   },
   "footer": {
-    "copywrite": "Thunderbird Technologies Corporation. Proudly part of the Mozilla family. Portions of this content are ©1998–{currentYear} by individual contributors."
+    "copywrite": "FabRoom Technologies Corporation. Proudly part of the FabRoom family. Portions of this content are ©1998–{currentYear} by individual contributors."
   },
   "ftue": {
-    "appointmentLogo": "Thunderbird Appointment Logo",
+    "appointmentLogo": "FabRoom Logo",
     "bookingDuration": "Booking Duration",
     "bookingPageInitialValue": "{name}'s Availability",
     "bookingPagePlaceholder": "[Full Name]'s Availability",
@@ -113,26 +113,26 @@
     "connectCalendarCalDavInfo": "Sync Appointment calendar with your calendar using a CalDAV link.",
     "connectCalendarGoogle": "Connect a Google Calendar",
     "connectCalendarGoogleInfo": "Sync Appointment with your Google Calendar. You'll be able to choose which calendars to include.",
-    "connectCalendarTBPro": "Connect Thundermail Calendar",
-    "connectCalendarTBProInfo": "Sync your Appointment calendar with your Thundermail calendar (CalDAV).",
+    "connectCalendarTBPro": "Connect FabRoom Calendar",
+    "connectCalendarTBProInfo": "Sync your Appointment calendar with your FabRoom calendar (CalDAV).",
     "connectGoogleCalendar": "Connect Google Calendar",
-    "connectGoogleCalendarInfo": "Thunderbird Appointment requires the following permissions from Google Calendar for optimal functionality:",
+    "connectGoogleCalendarInfo": "FabRoom requires the following permissions from Google Calendar for optimal functionality:",
     "connectWithCalDav": "Connect with CalDAV",
     "connectWithCalDavInfo": "CalDAV is a calendar connection that keeps events in sync everywhere you use them.",
     "connectWithZoom": "Connect with Zoom",
     "connectWithZoomInfo": "Connect your Zoom account to generate meeting links for new bookings.",
     "connectYourCalendar": "Connect your calendar",
-    "connectYourCalendarInfo": "Thunderbird Appointment needs access to a calendar to check your availability. You can always connect more from Settings later.",
+    "connectYourCalendarInfo": "FabRoom needs access to a calendar to check your availability. You can always connect more from Settings later.",
     "continueToDashboard": "Continue to Dashboard",
     "createBookingPage": "Create booking page",
     "customVideoMeetingLink": "Custom Video Meeting link",
     "customVideoMeetingLinkInfo": "Enter a video meeting URL to use this link with all new meetings. This can be changed in Settings.",
     "endTime": "End Time",
     "googleCalendarLogo": "Google Calendar Logo",
-    "googlePermissionDisclaimer": "Thunderbird Appointment use and transfer of information received from Google API's to any other app will adhere to {0}, including the Limited Use requirements.",
-    "googlePermissionOneDescription": "Thunderbird Appointment requires this permission to add bookings to your connected Google Calendars.",
+    "googlePermissionDisclaimer": "FabRoom use and transfer of information received from Google API's to any other app will adhere to {0}, including the Limited Use requirements.",
+    "googlePermissionOneDescription": "FabRoom requires this permission to add bookings to your connected Google Calendars.",
     "googlePermissionOneTitle": "View and edit events on all your calendars",
-    "googlePermissionTwoDescription": "Thunderbird Appointment requires this permission to display a list of calendars you can connect with.",
+    "googlePermissionTwoDescription": "FabRoom requires this permission to display a list of calendars you can connect with.",
     "needHelpVisitSupport": "Need help? Check out this {supportLink}.",
     "redirectingToDashboard": "Redirecting you to the Appointment Dashboard.",
     "selectDays": "Select Days",
@@ -141,7 +141,7 @@
     "skipThisStep": "skip this step",
     "startTime": "Start Time",
     "supportLink": "support article",
-    "thunderbirdAppointmentIsReady": "Thunderbird Appointment is ready!",
+    "thunderbirdAppointmentIsReady": "FabRoom is ready!",
     "videoMeetingLink": "Video meeting link",
     "zoomIcon": "Zoom"
   },
@@ -187,7 +187,7 @@
     "appPassword": "App Password",
     "apply": "Apply",
     "appointmentCalendarLogo": "Appointment Calendar Logo",
-    "appointmentLogo": "Appointment Logo",
+    "appointmentLogo": "FabRoom Logo",
     "appointments": "Bookings",
     "areYouSure": "Are you sure?",
     "attendees": "Attendees",
@@ -236,7 +236,7 @@
     "defaultTimeZone": "Default Time Zone",
     "delete": "Delete",
     "deleteAllAppointmentData": "Delete all Appointment data",
-    "deleteAllAppointmentDataInfo": "Your Thundermail subscription will not be affected.",
+    "deleteAllAppointmentDataInfo": "Your FabRoom subscription will not be affected.",
     "deleteBooking": "Delete booking",
     "deny": "Deny",
     "denyBooking": "Deny booking",
@@ -252,7 +252,7 @@
     "enable": "Enable",
     "endTime": "End time",
     "enterDescriptionToSchedulingPage": "Enter a description to appear on the scheduling page",
-    "exploreThundermail": "Explore Thundermail",
+    "exploreFabRoom": "FabRoom GitHub",
     "filterByName": "{name} Filter:",
     "goBack": "Go Back",
     "goForward": "Go Forward",
@@ -328,7 +328,7 @@
     "switchToLightTheme": "Switch to light theme",
     "thisMonth": "This month",
     "thisWeek": "This week",
-    "thunderbirdLogo": "Thunderbird Logo",
+    "thunderbirdLogo": "FabRoom Logo",
     "timeCreated": "Time Created",
     "timeDeleted": "Time Deleted",
     "timeOfTheEvent": "Time of the event:",
@@ -359,7 +359,7 @@
     },
     "remoteError": {
       "disabled-account": "This account is disabled.",
-      "email-mismatch": "The email you've signed up and logged in with must be the same as your Mozilla Account.",
+      "email-mismatch": "The email you've signed up and logged in with must be the same as your FabRoom Account.",
       "email-not-in-session": "There was a problem with the login session. Please try again.",
       "invalid-credentials": "There was a problem with your credentials.",
       "invalid-state": "The login session has expired. Please try again.",
@@ -369,10 +369,10 @@
   "maintenance": {
     "checkBackSoon": "Please check back soon.",
     "moreInformation": "For more information, check {statusPage}{lineBreak}or visit the {supportKnowledgeBase}.",
-    "statusPage": "status.tb.pro",
+    "statusPage": "github.com/Sleepy2608/FabRoom",
     "supportKnowledgeBase": "Appointment support knowledge base",
     "title": "Undergoing maintenance",
-    "unavailable": "Thunderbird Appointment is temporarily unavailable."
+    "unavailable": "FabRoom is temporarily unavailable."
   },
   "navBar": {
     "shareMyLink": "Share my link"
@@ -382,7 +382,7 @@
   },
   "text": {
     "admin": {
-      "completelyRemoveUser": "This will completely remove a user from Thunderbird Appointment, including all of their user data. Don't do this unless you're told to.",
+      "completelyRemoveUser": "This will completely remove a user from FabRoom, including all of their user data. Don't do this unless you're told to.",
       "disableAccountFirst": "You must disable the account first."
     },
     "appointmentHasBeenCancelled": "This appointment has been cancelled.",
@@ -397,7 +397,7 @@
       "text": "Zoom is not connected. Please {link} to use this feature."
     },
     "googlePermissionCalendarName": "See and download your calendars using Google Calendar",
-    "hostHasBeenNotified": "Your host has been notified. Thunderbird Appointment will email you once they respond.",
+    "hostHasBeenNotified": "Your host has been notified. FabRoom will email you once they respond.",
     "invalidOrAlreadyBooked": "The booking slot might not be available anymore or the link is broken.",
     "invitationSentToAddress": "An invitation for this event has been emailed to {address}.",
     "refreshLinkNotice": "Saving will change your schedule's link. Any old links will no longer work.",
@@ -408,7 +408,7 @@
           "consent": "I understand my appointment data will be permanently deleted.",
           "impactHint": "All booking calendars will be set to “Inactive” and all upcoming bookings will be cancelled.",
           "permanenceHint": "This will permanently delete all Appointment data.",
-          "tbproHint": "Your Thundermail subscription will not be affected."
+          "tbproHint": "Your FabRoom subscription will not be affected."
         }
       },
       "calendars": {
@@ -427,13 +427,13 @@
           "caldav": {
             "cancel": "Back",
             "confirm": "Disconnect",
-            "message": "Disconnecting from your CalDAV server will remove all associated calendars and data from your Thunderbird Appointment account. If your schedule is setup with a CalDAV calendar then it will be turned off until you set it to a new calendar.",
+            "message": "Disconnecting from your CalDAV server will remove all associated calendars and data from your FabRoom account. If your schedule is setup with a CalDAV calendar then it will be turned off until you set it to a new calendar.",
             "title": "Disconnect CalDAV"
           },
           "google": {
             "cancel": "Back",
             "confirm": "Disconnect",
-            "message": "Disconnecting your Google account {googleAccountName} will remove all available Google Calendars and associated data from your Thunderbird Appointment account. If your schedule is setup with a Google Calendar then it will be turned off until you set it to a new calendar.",
+            "message": "Disconnecting your Google account {googleAccountName} will remove all available Google Calendars and associated data from your FabRoom account. If your schedule is setup with a Google Calendar then it will be turned off until you set it to a new calendar.",
             "title": "Disconnect Google account"
           },
           "zoom": {
@@ -446,7 +446,7 @@
         "setAsDefault": "Set as default"
       }
     },
-    "timeHasBeenConfirmed": "Your time has been confirmed. Thunderbird Appointment has sent a calendar invite to {email}.",
+    "timeHasBeenConfirmed": "Your time has been confirmed. FabRoom has sent a calendar invite to {email}.",
     "virtualMeetingWith": "Virtual meeting with {name}"
   },
   "units": {

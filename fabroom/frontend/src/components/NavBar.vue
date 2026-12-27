@@ -17,13 +17,12 @@ import {
 } from '@thunderbirdops/services-ui';
 import UserMenu from '@/components/UserMenu.vue';
 import { useExternalConnectionsStore } from '@/stores/external-connections-store';
-import { mailUrlKey, sendUrlKey, tbProUrlKey } from '@/keys';
+import { mailUrlKey, sendUrlKey } from '@/keys';
 import { isDark } from '@/composables/useColourScheme';
 import AppointmentLogo from '@/components/AppointmentLogo.vue';
 import ColourSchemeToggleButton from '@/components/ColourSchemeToggleButton.vue';
 
 // component constants
-const tbProUrl = inject(tbProUrlKey);
 const mailUrl = inject(mailUrlKey);
 const sendUrl = inject(sendUrlKey);
 const user = useUserStore();
@@ -42,7 +41,7 @@ const myLinkTooltip = ref(t('label.copyLink'));
 const apps: AppDrawerApp[] = [
   { id: 'mail', name: 'Mail', icon: MailIcon, href: mailUrl },
   { id: 'send', name: 'Send', icon: SendIcon, href: sendUrl },
-  { id: 'appointment', name: 'Appointment', icon: AppointmentIcon, current: true },
+  { id: 'appointment', name: 'FabRoom', icon: AppointmentIcon, current: true },
 ];
 
 /**
@@ -130,7 +129,7 @@ const copyLink = async () => {
       <div class="nav-items-right-container">
         <colour-scheme-toggle-button />
 
-        <a :href="tbProUrl">
+        <a href="https://github.com/Sleepy2608/FabRoom" target="_blank" rel="noopener noreferrer">
           <base-button variant="brand" outline class="learn-more-button">{{ t('label.learnMore') }}</base-button>
         </a>
       </div>

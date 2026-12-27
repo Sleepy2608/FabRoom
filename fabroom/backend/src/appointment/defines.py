@@ -28,8 +28,8 @@ APP_NAME = 'FabRoom'
 APP_NAME_SHORT = 'fabroom'
 
 # External legal pages
-PRIVACY_POLICY_URL = 'https://tb.pro/privacy'
-TERMS_URL = 'https://tb.pro/terms'
+PRIVACY_POLICY_URL = 'https://github.com/Sleepy2608/FabRoom'
+TERMS_URL = 'https://github.com/Sleepy2608/FabRoom'
 
 # Custom pydantic error types
 END_TIME_BEFORE_START_TIME_ERR = 'end_time_before_start_time'
