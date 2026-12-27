@@ -12,6 +12,7 @@ dist
 *.pickle
 .venv
 .env
+.env.local-sqlite.json
 venv
 .idea
 *.egg-info

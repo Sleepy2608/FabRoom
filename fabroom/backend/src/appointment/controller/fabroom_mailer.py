@@ -30,7 +30,7 @@ def _format_window(start_time: datetime.datetime, end_time: datetime.datetime, t
 
 
 def _send_fabroom_mail(to: str, subject: str, plain: str, html_body: str) -> None:
-    sender = os.getenv('SERVICE_EMAIL') or 'no-reply@fabroom.local'
+    sender = os.getenv('SERVICE_EMAIL') or 'no-reply@fabroom.vn'
     try:
         mailer = Mailer(to=to, sender=sender, subject=subject, plain=plain, html=html_body, attachments=[])
         mailer.send()

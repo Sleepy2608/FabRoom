@@ -15,7 +15,7 @@ os.environ.setdefault('LOG_LEVEL', 'INFO')
 os.environ.setdefault('LOG_USE_STREAM', '1')
 os.environ.setdefault('AUTH_SCHEME', 'password')
 os.environ.setdefault('APP_ALLOW_FIRST_TIME_REGISTER', 'True')
-os.environ.setdefault('APP_ADMIN_ALLOW_LIST', 'admin@fabroom.local')
+os.environ.setdefault('APP_ADMIN_ALLOW_LIST', 'admin@fabroom.vn')
 os.environ.setdefault('DEFAULT_DISPLAY_TIMEZONE', 'Asia/Ho_Chi_Minh')
 os.environ.setdefault('ALLOWED_ORIGINS', 'http://localhost:3000,http://localhost:5173,http://localhost:8080,http://127.0.0.1:8080')
 os.environ.setdefault('FRONTEND_URL', 'http://localhost:3000')
@@ -27,12 +27,23 @@ os.environ.setdefault('DATABASE_ENGINE', 'local_sqlite')
 os.environ.setdefault('DATABASE_URL', f'sqlite:///{LOCAL_DB.as_posix()}')
 os.environ.setdefault('JWT_ALGO', 'HS256')
 os.environ.setdefault('JWT_EXPIRE_IN_MINS', '10080')
-os.environ.setdefault('SERVICE_EMAIL', 'no-reply@fabroom.local')
+os.environ.setdefault('SERVICE_EMAIL', 'no-reply@fabroom.vn')
 
-# Generate ephemeral secrets if not supplied via environment for local-only testing
-for key in ('DB_SECRET', 'SESSION_SECRET', 'CSRF_SECRET', 'JWT_SECRET', 'SIGNED_SECRET'):
-    if not os.environ.get(key):
-        os.environ[key] = secrets.token_hex(32)
+# Persist local-only secrets so restarting does not break existing SQLite rows
+import json  # noqa: E402
+
+SECRETS_FILE = BACKEND_DIR / '.env.local-sqlite.json'
+if SECRETS_FILE.exists():
+    saved_secrets = json.loads(SECRETS_FILE.read_text(encoding='utf-8'))
+else:
+    saved_secrets = {
+        key: secrets.token_hex(32)
+        for key in ('DB_SECRET', 'SESSION_SECRET', 'CSRF_SECRET', 'JWT_SECRET', 'SIGNED_SECRET')
+    }
+    SECRETS_FILE.write_text(json.dumps(saved_secrets, indent=2), encoding='utf-8')
+
+for key, val in saved_secrets.items():
+    os.environ.setdefault(key, val)
 
 # Explicitly ensure Redis is disabled for zero-dependency local testing
 os.environ.pop('REDIS_URL', None)
