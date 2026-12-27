@@ -1,0 +1,241 @@
+<script setup lang="ts">
+import { computed, inject, onMounted, ref, useTemplateRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import AlertBox from '@/elements/AlertBox.vue';
+import DataTable from '@/components/DataTable.vue';
+import LoadingSpinner from '@/elements/LoadingSpinner.vue';
+import DeleteSubscriberModal from './components/DeleteSubscriberModal.vue';
+import { TextInput } from '@thunderbirdops/services-ui';
+import { dayjsKey, callKey } from '@/keys';
+import { Subscriber, BooleanResponse, TableDataRow, TableDataColumn, Alert } from '@/models';
+import { useUserStore } from '@/stores/user-store';
+import { AlertSchemes, TableDataButtonType, TableDataType } from '@/definitions';
+import { staggerRetrieve } from '@/utils';
+
+const user = useUserStore();
+
+const router = useRouter();
+const { t } = useI18n();
+
+const call = inject(callKey);
+const dj = inject(dayjsKey);
+
+const subscribers = ref<Subscriber[]>([]);
+const displayPage = ref(false);
+const loading = ref(true);
+const pageError = ref<Alert>(null);
+const pageNotification = ref<Alert>(null);
+
+const deleteSubscriberModalRef = useTemplateRef('subscriberDeleteModalRef');
+const hardDeleteModalContext = ref<number>(null);
+
+const emailFilter = ref<string>(null);
+const subscriberList = computed(() => {
+  if (emailFilter.value) {
+    /** @ts-expect-error escape has no baseline support yet */
+    return subscribers.value.filter((sub) => sub.email.match(new RegExp(RegExp.escape(emailFilter.value), 'gi')));
+  }
+  return subscribers.value;
+});
+
+const filteredSubscribers = computed(() =>
+  subscriberList.value.map(
+    (subscriber) =>
+      ({
+        id: {
+          type: TableDataType.Text,
+          value: subscriber.id,
+        },
+        username: {
+          type: TableDataType.Text,
+          value: subscriber.username,
+        },
+        email: {
+          type: TableDataType.Text,
+          value: subscriber.email,
+        },
+        timeCreated: {
+          type: TableDataType.Text,
+          value: dj(subscriber.time_created).format('ll LTS'),
+        },
+        timeDeleted: {
+          type: TableDataType.Text,
+          value: subscriber.time_deleted ? dj(subscriber.time_deleted).format('ll LTS') : '',
+        },
+        timezone: {
+          type: TableDataType.Text,
+          value: subscriber.timezone ?? t('label.unset'),
+        },
+        disable: {
+          type: TableDataType.Button,
+          buttonType: subscriber.time_deleted ? TableDataButtonType.Primary : TableDataButtonType.Caution,
+          value: subscriber.time_deleted ? t('label.enable') : t('label.disable'),
+          disabled: !subscriber.time_deleted && subscriber.email === user.data.email,
+        },
+        hardDelete: {
+          type: TableDataType.Button,
+          buttonType: TableDataButtonType.Caution,
+          value: t('label.hardDelete'),
+          disabled: !subscriber.time_deleted || subscriber.email === user.data.email,
+          tooltip: `${t('text.admin.completelyRemoveUser')} ${t('text.admin.disableAccountFirst')}`,
+        },
+      }) as TableDataRow
+  )
+);
+const columns = [
+  {
+    key: 'id',
+    name: 'ID',
+  },
+  {
+    key: 'username',
+    name: t('label.username'),
+  },
+  {
+    key: 'email',
+    name: t('label.email'),
+  },
+  {
+    key: 'createdAt',
+    name: t('label.timeCreated'),
+  },
+  {
+    key: 'deletedAt',
+    name: t('label.timeDeleted'),
+  },
+  {
+    key: 'timezone',
+    name: t('label.timeZone'),
+  },
+  {
+    key: 'disable',
+    name: '',
+  },
+  {
+    key: 'hard delete',
+    name: '',
+  },
+] as TableDataColumn[];
+
+/**
+ * Retrieve list of all existing subscribers
+ */
+const getSubscribers = async () => {
+  pageError.value = null;
+
+  subscribers.value = await staggerRetrieve(
+    (payload: object) => call('subscriber/').post(payload).json(),
+    250,
+    pageError,
+    t
+  );
+};
+
+/**
+ * Update list of all existing subscribers
+ */
+const refresh = async () => {
+  loading.value = true;
+  await getSubscribers();
+  loading.value = false;
+};
+
+/**
+ * Disables a subscriber
+ * @param id
+ * @param currentState True if currently enabled (= not deleted)
+ */
+const toggleSubscriberState = async (id: string, currentState: boolean) => {
+  if (!id) {
+    return;
+  }
+
+  const action = currentState ? 'disable' : 'enable';
+  const response: BooleanResponse = await call(`subscriber/${action}/${id}`).put().json();
+  const { data } = response;
+
+  if (data.value) {
+    await refresh();
+  }
+};
+
+const amIAdmin = async () => {
+  const response: BooleanResponse = await call('permission-check').post().json();
+  const { error } = response;
+
+  return !error.value;
+};
+
+const onFieldClick = (_key: string, field: any) => {
+  if (_key === 'disable') {
+    toggleSubscriberState(field.id.value, field.timeDeleted.value === '');
+  } else if (_key === 'hardDelete') {
+    hardDeleteModalContext.value = field.id.value;
+    deleteSubscriberModalRef.value.show();
+  }
+};
+
+onMounted(async () => {
+  const okToContinue = await amIAdmin();
+  if (!okToContinue) {
+    await router.replace('/');
+    return;
+  }
+  displayPage.value = true;
+  await refresh();
+});
+</script>
+
+<template>
+  <div class="panel-alerts">
+    <alert-box
+      v-if="pageNotification"
+      :alert="pageNotification"
+      :scheme="AlertSchemes.Success"
+      @close="pageNotification = null"
+    />
+    <alert-box v-if="pageError" :alert="pageError" @close="pageError = null" />
+  </div>
+  <div v-if="displayPage">
+    <data-table
+      :data-name="t('label.admin-subscriber-panel')"
+      data-key="id"
+      :allow-multi-select="false"
+      :data-list="filteredSubscribers"
+      :columns="columns"
+      :loading="loading"
+      @field-click="onFieldClick"
+    >
+      <template v-slot:footer>
+        <text-input
+          name="search"
+          class="input-search"
+          type="text"
+          v-model="emailFilter"
+          :disabled="loading"
+          :placeholder="t('label.search')"
+        />
+      </template>
+    </data-table>
+  </div>
+  <div v-else class="panel-loading">
+    <loading-spinner />
+  </div>
+
+  <!-- Refresh link confirmation modal -->
+  <delete-subscriber-modal ref="subscriberDeleteModalRef" :subscriber-id="hardDeleteModalContext" @deleted="refresh" />
+</template>
+
+<style scoped>
+.panel-alerts,
+.panel-loading {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.input-search {
+  width: 15rem;
+}
+</style>

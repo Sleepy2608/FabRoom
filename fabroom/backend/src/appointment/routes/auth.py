@@ -1,0 +1,454 @@
+import base64
+import json
+import os
+from datetime import timedelta, datetime, UTC
+from secrets import token_urlsafe
+from typing import Annotated
+
+import argon2.exceptions
+import jwt
+from fastapi.security import OAuth2PasswordRequestForm
+from redis import Redis
+from sentry_sdk import capture_exception
+from sqlalchemy.orm import Session
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from starlette.responses import JSONResponse
+
+from .. import utils
+from ..controller.apis.accounts_client import AccountsClient
+from ..controller.apis.oidc_client import OIDCClient
+from ..controller.auth import schedule_slugs_by_subscriber, user_links_by_subscriber
+from ..database import repo, schemas
+from ..database.models import Subscriber, ExternalConnectionType
+from ..database.schemas import OIDCLogin
+from ..defines import AuthScheme, REDIS_USER_SESSION_PROFILE_KEY
+from ..dependencies.database import get_db, get_shared_redis
+from ..dependencies.auth import (
+    get_subscriber,
+    sync_subscriber_locale,
+    get_admin_subscriber,
+    get_accounts_client,
+    get_bearer_token,
+)
+
+from ..controller import auth
+from ..exceptions import validation
+from ..l10n import l10n
+from ..utils import get_password_hash
+
+router = APIRouter()
+
+
+def create_access_token(data: dict, expires_delta: timedelta | None = None):
+    to_encode = data.copy()
+    now = datetime.now(UTC)
+    if expires_delta:
+        expire = datetime.now(UTC) + expires_delta
+    else:
+        expire = datetime.now(UTC) + timedelta(minutes=15)
+    to_encode.update({'exp': expire, 'iat': int(now.timestamp())})
+
+    encoded_jwt = jwt.encode(to_encode, os.getenv('JWT_SECRET'), algorithm=os.getenv('JWT_ALGO'))
+    return encoded_jwt
+
+
+def create_subscriber(db, email, password, timezone):
+    subscriber = repo.subscriber.create(
+        db,
+        schemas.SubscriberBase(
+            email=email.lower(),  # Make sure to store the email address in lower case
+            username=email,
+            name=email.split('@')[0],
+            timezone=timezone,
+        ),
+    )
+
+    # Update with password
+    subscriber.password = get_password_hash(password)
+
+    db.add(subscriber)
+    db.commit()
+    db.refresh(subscriber)
+
+    return subscriber
+
+
+@router.post('/can-login')
+def can_login(
+    data: schemas.CheckEmail,
+    db: Session = Depends(get_db),
+):
+    """Determines if a user can go through the login flow"""
+    email = data.email.lower()
+
+    if AuthScheme.is_oidc():
+        return utils.is_in_allow_list(db, email)
+
+    # Allow for password login
+    return True
+
+
+@router.get('/auth/accounts')
+def accounts_login(
+    request: Request,
+    email: str,
+    timezone: str | None = None,
+    db: Session = Depends(get_db),
+    accounts_client: AccountsClient = Depends(get_accounts_client),
+):
+    """Request an authorization url from accounts"""
+    if not AuthScheme.is_accounts():
+        raise HTTPException(status_code=405)
+
+    accounts_client.setup()
+
+    # Normalize email address to lower case
+    email = email.lower()
+
+    # Check if they're in the allowed list
+    is_in_allow_list = accounts_client.is_in_allow_list(db, email)
+
+    if not is_in_allow_list:
+        raise HTTPException(status_code=403, detail=l10n('not-in-allow-list'))
+
+    url, state = accounts_client.get_redirect_url(token_urlsafe(32))
+
+    request.session['tb_accounts_state'] = state
+    request.session['tb_accounts_user_email'] = email
+    request.session['tb_accounts_user_timezone'] = timezone
+
+    return {'url': url}
+
+
+@router.get('/auth/accounts/callback')
+def accounts_callback(
+    request: Request,
+    user_session_id: str,
+    state: str,
+    db: Session = Depends(get_db),
+    shared_redis_client: Redis = Depends(get_shared_redis),
+    accounts_client: AccountsClient = Depends(get_accounts_client),
+):
+    """Auth callback from accounts. It's a bit of a journey:
+    - We first ensure the state has not changed during the authentication process.
+    - We setup the accounts client connection.
+    - We retrieve the profile from the user session id returned to us in this flow.
+        - That pings a shared redis cache, if the user information isn't there the user never logged in to accounts.
+    - We attempt to retrieve the user by uuid, and by email.
+        - If both fail then we create a new user.
+    - We then create or update an external connection for the accounts connection details.
+    - We give set the accounts session key in the user's session (cookie) so they can use it for authentication.
+    - And finally we send them back to the frontend.
+    """
+    if not AuthScheme.is_accounts():
+        raise HTTPException(status_code=405)
+
+    if 'tb_accounts_state' not in request.session or request.session['tb_accounts_state'] != state:
+        raise HTTPException(400, l10n('oauth-invalid-state'))
+    if 'tb_accounts_user_email' not in request.session or request.session['tb_accounts_user_email'] == '':
+        raise HTTPException(400, l10n('oauth-email-unavailable'))
+
+    # Decode the user session
+    user_session_id = base64.b64decode(user_session_id).decode()
+
+    email = request.session['tb_accounts_user_email']
+    # We only use timezone during subscriber creation, or if their timezone is None
+    timezone = request.session['tb_accounts_user_timezone']
+
+    # Clear session keys
+    request.session.pop('tb_accounts_state')
+    request.session.pop('tb_accounts_user_email')
+    request.session.pop('tb_accounts_user_timezone')
+
+    accounts_client.setup()
+
+    # Retrieve credentials and user profile
+    profile = shared_redis_client.get(f'{REDIS_USER_SESSION_PROFILE_KEY}.{user_session_id}')
+
+    if not profile:
+        accounts_client.logout()
+        raise HTTPException(400, l10n('email-mismatch'))
+
+    profile = json.loads(profile)
+
+    if profile['email'] != email:
+        accounts_client.logout()
+        raise HTTPException(400, l10n('email-mismatch'))
+
+    accounts_subscriber = repo.external_connection.get_subscriber_by_accounts_uuid(db, profile.get('uuid'))
+    # Also look up the subscriber (in case we have an existing account that's not tied to a given uuid)
+    subscriber = repo.subscriber.get_by_email(db, email)
+
+    new_subscriber_flow = not accounts_subscriber and not subscriber
+
+    if new_subscriber_flow:
+        is_in_allow_list = accounts_client.is_in_allow_list(db, email)
+
+        if is_in_allow_list:
+            subscriber = repo.subscriber.create(
+                db,
+                schemas.SubscriberBase(
+                    email=email,
+                    username=email,
+                    timezone=timezone,
+                ),
+            )
+    elif not subscriber:
+        subscriber = accounts_subscriber
+
+    # Only proceed if user account is enabled (which is the default case for new users)
+    if subscriber.is_deleted:
+        raise HTTPException(status_code=403, detail=l10n('disabled-account'))
+
+    accounts_connection = repo.external_connection.get_by_type(db, subscriber.id, ExternalConnectionType.accounts)
+
+    # If we have accounts_connection, ensure the incoming one matches our known one.
+    # This shouldn't occur, but it's a safety check in-case we missed a webhook push.
+    if any([profile['uuid'] != ec.type_id for ec in accounts_connection]):
+        # Ensure sentry captures the error too!
+        if os.getenv('SENTRY_DSN') != '':
+            e = Exception('Invalid Credentials, incoming profile uid does not match existing profile uid')
+            capture_exception(e)
+
+        raise HTTPException(403, l10n('invalid-credentials'))
+
+    external_connection_schema = schemas.ExternalConnection(
+        name=profile['email'],
+        type=ExternalConnectionType.accounts,
+        type_id=profile['uuid'],
+        owner_id=subscriber.id,
+        token=json.dumps({'access': user_session_id}),
+    )
+
+    if not accounts_subscriber:
+        repo.external_connection.create(db, external_connection_schema)
+    else:
+        repo.external_connection.update_token(
+            db,
+            json.dumps({'access': user_session_id}),
+            subscriber.id,
+            external_connection_schema.type,
+            external_connection_schema.type_id,
+        )
+
+    # Update profile with accounts info
+    data = schemas.SubscriberIn(
+        avatar_url=profile['avatar_url'],
+        name=subscriber.name,
+        username=subscriber.username,
+        email=profile['email'],
+        timezone=timezone if subscriber.timezone is None else None,
+    )
+
+    # If they're a new subscriber we should fill in some defaults!
+    if new_subscriber_flow:
+        data.name = profile['display_name'] if 'display_name' in profile else profile['email'].split('@')[0]
+        data.username = profile['email']
+
+    repo.subscriber.update(db, data, subscriber.id)
+
+    request.session['accounts_session'] = user_session_id
+
+    return RedirectResponse(f'{os.getenv("FRONTEND_URL", "http://localhost:8090")}/post-login/')
+
+
+@router.post('/token')
+def token(
+    form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
+    db: Session = Depends(get_db),
+):
+    if not AuthScheme.is_password():
+        raise HTTPException(status_code=405)
+
+    has_subscribers = db.query(Subscriber).count()
+
+    if os.getenv('APP_ALLOW_FIRST_TIME_REGISTER') == 'True' and has_subscribers == 0:
+        # Create an initial subscriber based with the UTC timezone, the FTUE will give them a change to adjust this
+        create_subscriber(db, form_data.username, form_data.password, 'UTC')
+
+    """Retrieve an access token from a given email (=username) and password."""
+    subscriber = repo.subscriber.get_by_email(db, form_data.username)
+    if not subscriber or subscriber.password is None:
+        raise HTTPException(status_code=403, detail=l10n('invalid-credentials'))
+
+    # Only proceed if user account is enabled
+    if subscriber.is_deleted:
+        raise HTTPException(status_code=403, detail=l10n('disabled-account'))
+
+    # Verify the incoming password, and re-hash our password if needed
+    try:
+        utils.verify_password(form_data.password, subscriber.password)
+    except argon2.exceptions.VerifyMismatchError:
+        raise HTTPException(status_code=403, detail=l10n('invalid-credentials'))
+
+    if utils.ph.check_needs_rehash(subscriber.password):
+        subscriber.password = utils.get_password_hash(form_data.password)
+        db.add(subscriber)
+        db.commit()
+
+    # Generate our jwt token, we only store the user id on the token
+    access_token_expires = timedelta(minutes=float(os.getenv('JWT_EXPIRE_IN_MINS')))
+    access_token = create_access_token(data={'sub': f'uid-{subscriber.id}'}, expires_delta=access_token_expires)
+
+    """Log a user in with the passed user id and password information"""
+    return {'access_token': access_token, 'token_type': 'bearer'}
+
+
+@router.get('/logout')
+def logout(
+    db: Session = Depends(get_db),
+    subscriber: Subscriber = Depends(get_subscriber),
+    accounts_client: AccountsClient = Depends(get_accounts_client),
+):
+    """Logout a given subscriber session"""
+    auth_client = None
+
+    if AuthScheme.is_accounts():
+        blob = subscriber.get_external_connection(ExternalConnectionType.accounts).token
+        token = json.loads(blob)
+        if token:
+            accounts_client.setup(subscriber.id, token.get('access'))
+            auth_client = accounts_client
+
+    # Don't set a minimum_valid_iat_time here.
+    auth.logout(db, subscriber, auth_client, deny_previous_tokens=False)
+
+    return True
+
+
+@router.get('/auth/waffle-flags')
+def waffle_flags(
+    token: str | None = Depends(get_bearer_token),
+    accounts_client: AccountsClient = Depends(get_accounts_client),
+):
+    """Retrieve waffle feature flags for the current subscriber from Accounts."""
+    if not AuthScheme.is_oidc():
+        raise HTTPException(status_code=405)
+
+    if token is None:
+        raise validation.InvalidTokenException()
+
+    return accounts_client.get_waffle_flags(token)
+
+
+@router.get('/me', response_model=schemas.SubscriberMeOut)
+def me(
+    request: Request,
+    db: Session = Depends(get_db),
+    subscriber: Subscriber = Depends(get_subscriber),
+):
+    """Return the currently authed user model"""
+    hash = subscriber.unique_hash
+
+    return schemas.SubscriberMeOut(
+        id=subscriber.id,
+        username=subscriber.username,
+        email=subscriber.email,
+        preferred_email=subscriber.preferred_email,
+        name=subscriber.name,
+        level=subscriber.level,
+        timezone=subscriber.timezone,
+        avatar_url=subscriber.avatar_url,
+        is_setup=subscriber.is_setup,
+        user_link=user_links_by_subscriber(subscriber)[0],
+        schedule_slugs=schedule_slugs_by_subscriber(db, subscriber),
+        unique_hash=hash,
+        language=subscriber.language,
+        preferred_locale=getattr(request.state, 'preferred_locale', None),
+        colour_scheme=subscriber.colour_scheme,
+        start_of_week=subscriber.start_of_week,
+    )
+
+
+@router.post('/permission-check')
+def permission_check(subscriber: Subscriber = Depends(get_admin_subscriber)):
+    """Checks if they have admin permissions"""
+    # This should already be covered, but just in case!
+    if subscriber.is_deleted:
+        raise validation.InvalidPermissionLevelException()
+    return True  # Covered by get_admin_subscriber
+
+
+@router.post('/oidc/token')
+def oidc_token(
+    data: OIDCLogin,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """OIDC Token
+    Verifies that an access token retrieved from the OIDC provider is valid (via token introspection),
+    and creates a new subscriber / updates an existing subscriber as required."""
+    if not AuthScheme.is_oidc():
+        raise HTTPException(status_code=405)
+
+    # Check the token
+    oidc_client = OIDCClient()
+    token_data = oidc_client.introspect_token(data.access_token)
+    if not token_data:
+        raise HTTPException(status_code=403, detail=l10n('invalid-credentials'))
+
+    oidc_id = token_data.get('sub')
+    name = token_data.get('name')
+
+    # Per OIDC Core 1.0 §5.1, the standard `email` claim is the authoritative email
+    # address, while `preferred_username` is only a display/login handle (it MUST NOT
+    # be relied upon to hold an email). Prefer `email`, falling back to
+    # `preferred_username`/`username` for Thunderbird Accounts, where the username is
+    # the (@thundermail.com) email address.
+    email = token_data.get('email') or token_data.get('preferred_username') or token_data.get('username')
+
+    # the local part of the email should already be unique
+    # so we can strip out the domain portion for a better Booking Link URL
+    username = email.split('@')[0] if email else email
+
+    subscriber = repo.external_connection.get_subscriber_by_oidc_id(db, oidc_id)
+
+    # If we can't find the subscriber by oidc_id, try to find them by email
+    # as a fallback in case the OIDC_FALLBACK_MATCH_BY_EMAIL env var is set to True
+    if os.getenv('OIDC_FALLBACK_MATCH_BY_EMAIL', 'false').lower() == 'true' and not subscriber:
+        subscriber = repo.external_connection.get_subscriber_without_oidc_by_email(db, email)
+
+    if not subscriber:
+        subscriber = repo.subscriber.create(
+            db,
+            schemas.SubscriberBase(
+                email=email,
+                name=name,
+                username=username,
+                timezone=data.timezone,
+            ),
+        )
+
+    # FIXME: OIDC should handle this check
+    # Only proceed if user account is enabled (which is the default case for new users)
+    if subscriber.is_deleted:
+        raise HTTPException(status_code=403, detail=l10n('disabled-account'))
+
+    oidc_connection = repo.external_connection.get_by_type(db, subscriber.id, ExternalConnectionType.oidc, oidc_id)
+
+    if any([oidc_id != ec.type_id for ec in oidc_connection]):
+        # Ensure sentry captures the error too!
+        if os.getenv('SENTRY_DSN') != '':
+            e = Exception('Invalid Credentials, incoming oidc id does not match existing oidc id')
+            capture_exception(e)
+
+        raise HTTPException(403, l10n('invalid-credentials'))
+
+    if oidc_connection:
+        ec = oidc_connection[0]
+        if ec.name != email:
+            repo.external_connection.update_name(db, ec, email)
+    else:
+        external_connection_schema = schemas.ExternalConnection(
+            name=email,
+            type=ExternalConnectionType.oidc,
+            type_id=oidc_id,
+            owner_id=subscriber.id,
+            token='',  # We don't need token data here
+        )
+        repo.external_connection.create(db, external_connection_schema)
+
+    sync_subscriber_locale(db, subscriber, request, token_data.get('locale'), preference_known='locale' in token_data)
+    return JSONResponse(True)

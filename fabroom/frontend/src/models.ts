@@ -1,0 +1,433 @@
+import { Dayjs } from 'dayjs';
+import { UseFetchReturn } from '@vueuse/core';
+import { EventLocationType, CalendarProviders, TableDataButtonType, TableDataType } from './definitions';
+
+export type Attendee = {
+  id?: number;
+  email: string;
+  name: string;
+  timezone: string;
+};
+
+export type Slot = {
+  id: number;
+  start: Dayjs | string;
+  duration: number;
+  attendee_id: number;
+  booking_tkn?: string;
+  booking_expires_at?: string;
+  booking_status?: number;
+  meeting_link_id?: number;
+  meeting_link_url?: string;
+  appointment_id?: number;
+  subscriber_id?: number;
+  time_updated?: string;
+  attendee?: Attendee;
+  selected?: boolean;
+};
+
+export type SlotAttendee = {
+  slot: Slot;
+  attendee: Attendee;
+};
+
+export type Appointment = {
+  id: number;
+  title: string;
+  details: string;
+  slug: string;
+  location_url: string;
+  calendar_id: number;
+  duration: number;
+  location_type: number; // TODO
+  location_suggestions: string;
+  location_selected: number;
+  location_name: string;
+  location_phone: string;
+  keep_open: boolean;
+  status: number; // TODO
+  meeting_link_provider: string;
+  uuid: string;
+  time_created: string;
+  time_updated: string;
+  slots: Slot[];
+  calendar_title: string;
+  calendar_color: string;
+  active: boolean;
+  owner_name?: string;
+  slot_duration?: number;
+  booking_confirmation?: boolean;
+};
+
+export type CustomEventData = {
+  attendee?: Attendee;
+  slot_status: number; // TODO: definitions.BookingStatus?
+  booking_status: number; // TODO: definitions.BookingStatus
+  calendar_title: string;
+  calendar_color: string;
+  duration: number;
+  preview: boolean;
+  all_day: boolean;
+  remote: boolean;
+  tentative: boolean;
+};
+
+export type CalendarEvent = {
+  id: number | string;
+  title: string;
+  colourScheme: string;
+  time?: TimeFormatted;
+  description: string;
+  with: string;
+  customData: CustomEventData;
+  isCustom?: boolean;
+};
+
+/**
+ * Event location.
+ * Corresponds to schemas.EventLocation
+ */
+export type EventLocation = {
+  type: EventLocationType;
+  suggestions?: string;
+  selected?: string;
+  name?: string;
+  url?: string;
+  phone?: string;
+};
+
+/**
+ * Event from a remote calendar.
+ * Corresponds to schemas.Event
+ */
+export type RemoteEvent = {
+  title: string;
+  start: string;
+  end: string;
+  all_day?: boolean;
+  tentative?: boolean;
+  description?: string;
+  calendar_title?: string;
+  calendar_color?: string;
+  location?: EventLocation;
+  uuid?: string;
+  duration?: number;
+};
+
+export type EventPopup = {
+  event?: CalendarEvent;
+  display: string;
+  top: string | number;
+  left: string | number;
+  right?: string | number;
+  bottom?: string | number;
+  position?: string;
+};
+
+export type Calendar = {
+  id?: number;
+  connected: boolean;
+  external_connection_id: number;
+  title: string;
+  color: string;
+  provider?: CalendarProviders;
+  url?: string;
+  user?: string;
+  password?: string;
+};
+
+export enum ExternalConnectionStatus {
+  ok = 'ok',
+  error = 'error',
+}
+
+export type ExternalConnection = {
+  id: number;
+  owner_id: number;
+  name: string;
+  type: string;
+  type_id: string;
+  status: ExternalConnectionStatus;
+  status_checked_at: string | null;
+};
+
+export type ExternalConnectionCollection = {
+  oidc?: ExternalConnection[];
+  accounts?: ExternalConnection[];
+  google?: ExternalConnection[];
+  zoom?: ExternalConnection[];
+  caldav?: ExternalConnection[];
+};
+
+export type Availability = {
+  id?: number;
+  schedule_id?: number;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+  slot_duration?: number;
+};
+
+export type AvailabilitySet = {
+  [key: number]: Availability[];
+};
+
+export type AvailabilityFormFields = {
+  active?: boolean;
+  availabilities?: Availability[];
+  booking_confirmation?: boolean;
+  calendar_id?: number;
+  timezone?: string;
+  details?: string;
+  earliest_booking?: number;
+  end_time?: string;
+  farthest_booking?: number;
+  id?: number;
+  slug?: string;
+  location_url?: string;
+  meeting_link_provider?: string;
+  name?: string;
+  start_time?: string;
+  slot_duration?: number;
+  time_updated?: string;
+  use_custom_availabilities?: boolean;
+  weekdays?: number[];
+};
+
+export type Schedule = {
+  active: boolean;
+  name: string;
+  slug?: string;
+  calendar_id: number;
+  location_type: number;
+  location_url: string;
+  details: string;
+  start_date: string;
+  end_date: string;
+  start_time: string;
+  end_time: string;
+  earliest_booking: number;
+  farthest_booking: number;
+  weekdays: number[];
+  slot_duration: number;
+  meeting_link_provider: string;
+  id?: number;
+  time_created?: string;
+  time_updated?: string;
+  availabilities?: Availability[];
+  calendar?: Calendar;
+  booking_confirmation: boolean;
+  use_custom_availabilities: boolean;
+};
+
+export type User = {
+  id?: number;
+  email: string;
+  preferredEmail: string;
+  level: number;
+  name: string;
+  settings: UserConfig;
+  username: string;
+  signedUrl: string;
+  avatarUrl: string;
+  accessToken: string;
+  userLink: string;
+  scheduleSlugs: object;
+  isSetup: boolean;
+  uniqueHash: string;
+  featureFlags: WaffleFlags;
+};
+
+export type SettingsForm = {
+  defaultTimeZone?: string;
+  defaultCalendarId?: number;
+  displayName?: string;
+  startOfWeek?: number;
+  changedCalendars?: { [id: number]: boolean };
+  changedCalendarColors?: { [id: number]: string };
+};
+
+/**
+ * Subscriber settings cached in the browser.
+ */
+export type UserConfig = {
+  language: string | null;
+  localeSource?: 'keycloak';
+  timezone: string;
+  startOfWeek: number;
+};
+
+export type Subscriber = {
+  id?: number;
+  username: string;
+  name?: string;
+  email?: string;
+  preferred_email?: string;
+  level?: number;
+  readonly language?: string;
+  readonly preferred_locale?: string | null;
+  timezone?: string;
+  start_of_week?: number;
+  avatar_url?: string;
+  is_setup?: boolean;
+  unique_hash?: string;
+  user_link?: string;
+  schedule_slugs?: object;
+  secondary_email?: string;
+  time_created?: string;
+  time_deleted?: string;
+};
+
+export type Signature = {
+  url: string;
+};
+
+// Types for authentication, messages and error handling
+export type Alert = {
+  title: string;
+  details?: string;
+};
+export type Error = {
+  error: boolean | string | null;
+  message?: string;
+};
+export type ExceptionDetail = {
+  id?: string;
+  message?: string;
+  status?: number;
+};
+export type PydanticExceptionDetail = {
+  ctx: { reason: string; ge?: string; max_length?: number };
+  input: string;
+  loc: string[];
+  msg: string;
+  type: string;
+};
+export type FormExceptionDetail = {
+  id: string;
+  message: string;
+  reason: string;
+  status: number;
+};
+export type PydanticException = {
+  detail?: string | FormExceptionDetail | PydanticExceptionDetail[];
+};
+export type Exception = {
+  status_code?: number;
+  detail?: ExceptionDetail | PydanticExceptionDetail[];
+  headers?: any[];
+};
+export type Token = {
+  access_token: string;
+  token_type: string;
+};
+export type AuthUrl = {
+  url: string;
+};
+export type PageMeta = {
+  page: number;
+  total_pages: number;
+  per_page: number;
+  count: number;
+};
+
+// Types and aliases used for our custom createFetch API calls and return types
+export type AuthUrlResponse = UseFetchReturn<AuthUrl | Exception>;
+export type AppointmentListResponse = UseFetchReturn<{
+  page_meta: PageMeta;
+  items: Appointment[];
+}>;
+export type PendingAppointmentsCount = UseFetchReturn<{ count: number }>;
+export type AppointmentResponse = UseFetchReturn<Appointment>;
+export type AvailabilitySlotResponse = UseFetchReturn<SlotAttendee>;
+export type BooleanResponse = UseFetchReturn<boolean | Exception>;
+export type BlobResponse = UseFetchReturn<Blob>;
+export type CalendarListResponse = UseFetchReturn<Calendar[]>;
+export type ExternalConnectionCollectionResponse = UseFetchReturn<ExternalConnectionCollection>;
+export type Fetch = (url: string) => UseFetchReturn<any> & PromiseLike<UseFetchReturn<any>>;
+export type Refresh = () => Promise<void>;
+export type RemoteEventListResponse = UseFetchReturn<RemoteEvent[]>;
+export type ScheduleResponse = UseFetchReturn<Schedule | Exception>;
+export type ScheduleListResponse = UseFetchReturn<Schedule[]>;
+export type SignatureResponse = UseFetchReturn<Signature>;
+export type SlotResponse = UseFetchReturn<(Slot & Appointment) | Exception>;
+export type StringResponse = UseFetchReturn<string | Exception>;
+export type SubscriberResponse = UseFetchReturn<Subscriber>;
+export type TokenResponse = UseFetchReturn<Token>;
+export type WaffleFlags = Record<string, boolean>;
+export type WaffleFlagsResponse = UseFetchReturn<{ flags: WaffleFlags }>;
+export type ListResponse = UseFetchReturn<{
+  page_meta: PageMeta;
+  items: any[];
+}>;
+
+// Table types
+export type TableDataField = {
+  type: TableDataType;
+  value: string | number | boolean;
+  link?: string;
+  buttonType?: TableDataButtonType;
+  disabled?: boolean;
+  tooltip?: string;
+};
+export type TableDataRow = {
+  [key: string]: TableDataField;
+};
+export type TableDataColumn = {
+  name: string;
+  key: string;
+};
+export type TableFilterOption = {
+  name: string;
+  key: string;
+};
+export type TableFilter = {
+  name: string;
+  options: TableFilterOption[];
+  fn: (value: string, list: TableDataRow[]) => TableDataRow[];
+};
+
+// Utility types
+export type Time<T> = {
+  start: T;
+  end: T;
+};
+export type TimeFormatted = Time<string>;
+
+export type SelectOption<T = number> = {
+  label: string;
+  value: T;
+};
+
+export type HTMLElementEvent = Event & {
+  target: HTMLElement;
+  currentTarget: HTMLElement;
+};
+export type HTMLInputElementEvent = Event & {
+  target: HTMLInputElement;
+  currentTarget: HTMLInputElement;
+};
+
+export type CopyTemplate = {
+  [key: number]: boolean;
+};
+
+export type HourPeriod = {
+  startHour: number;
+  endHour: number;
+};
+
+export type GridElement = {
+  id: number | string;
+  gridColumn: number;
+  gridRowStart: number;
+  topOffset?: string;
+  height?: string;
+};
+
+export type GridTimeSlot = {
+  text: string;
+  startTime: string;
+  gridRowStart: number;
+  gridRowEnd: number;
+};

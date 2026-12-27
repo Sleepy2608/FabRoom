@@ -1,0 +1,114 @@
+services:
+  backend: &backend
+    build:
+      context: ./backend
+      dockerfile: ./Dockerfile
+    ports:
+      - 5000:5000
+    volumes:
+      - ./backend/.env:/app/.env
+      - ./backend/src/appointment:/app/appointment
+    environment:
+      - CONTAINER_ROLE=api
+      - IS_LOCAL_DEV=yes
+      - RELEASE_VERSION=localdev
+      - APP_NAME=${APP_NAME:-FabRoom}
+      - DEFAULT_DISPLAY_TIMEZONE=${DEFAULT_DISPLAY_TIMEZONE:-Asia/Ho_Chi_Minh}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      - GOOGLE_MEET_ENABLED=${GOOGLE_MEET_ENABLED:-False}
+      - FABROOM_HOLD_PENDING_SLOTS=${FABROOM_HOLD_PENDING_SLOTS:-true}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    depends_on:
+      postgresql:
+        condition: service_healthy
+
+  celery-worker:
+    <<: *backend
+    ports: []
+    environment:
+      - CONTAINER_ROLE=worker
+      - CELERY_EMBED_BEAT=false
+      - APP_NAME=${APP_NAME:-FabRoom}
+      - DEFAULT_DISPLAY_TIMEZONE=${DEFAULT_DISPLAY_TIMEZONE:-Asia/Ho_Chi_Minh}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      - GOOGLE_MEET_ENABLED=${GOOGLE_MEET_ENABLED:-False}
+      - FABROOM_HOLD_PENDING_SLOTS=${FABROOM_HOLD_PENDING_SLOTS:-true}
+    depends_on:
+      - backend
+      - redis
+
+  celery-beat:
+    <<: *backend
+    ports: []
+    environment:
+      - CONTAINER_ROLE=beat
+      - APP_NAME=${APP_NAME:-FabRoom}
+      - DEFAULT_DISPLAY_TIMEZONE=${DEFAULT_DISPLAY_TIMEZONE:-Asia/Ho_Chi_Minh}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      - GOOGLE_MEET_ENABLED=${GOOGLE_MEET_ENABLED:-False}
+      - FABROOM_HOLD_PENDING_SLOTS=${FABROOM_HOLD_PENDING_SLOTS:-true}
+    depends_on:
+      - backend
+      - redis
+
+  celery-flower:
+    <<: *backend
+    ports:
+      - 5556:5555
+    environment:
+      - CONTAINER_ROLE=flower
+      - FLOWER_UNAUTHENTICATED_API=true
+    depends_on:
+      - backend
+      - redis
+
+  frontend:
+    profiles: ["default-ui"]
+    build: ./frontend
+    volumes:
+      - './frontend:/app'
+      - '/app/node_modules'
+    ports:
+      - 8090:8080
+    environment:
+      - WATCHPACK_POLLING=true
+
+  postgresql:
+    image: postgres:17
+    volumes:
+      - apmt_db:/var/lib/postgresql/data
+    ports:
+      - 5435:5432
+    environment:
+      - POSTGRES_DB=appointment
+      - POSTGRES_USER=tba
+      - POSTGRES_PASSWORD=abcd%efgh
+      - PGDATA=/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 55
+    shm_size: 128mb
+
+  redis:
+    image: redis/redis-stack
+    volumes:
+      - cache:/data
+    ports:
+      - 6379:6379 # Redis exposed on port 6379
+      - 8070:8001 # Insights exposed on port 8070
+
+  mailpit:
+    image: axllent/mailpit
+    environment:
+      - MP_SMTP_AUTH_ALLOW_INSECURE=true
+    ports:
+      - 8026:8025 # Web UI
+      - 1026:1024 # SMTP
+
+volumes:
+  apmt_db: {}
+  cache: {}

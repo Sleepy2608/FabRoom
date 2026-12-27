@@ -1,0 +1,330 @@
+import { defineStore } from 'pinia';
+import { useLocalStorage } from '@vueuse/core';
+import { i18n } from '@/composables/i18n';
+import { USER_STORAGE_KEY } from '@/composables/page-locale';
+import { computed, inject, ref } from 'vue';
+import {
+  Subscriber,
+  User,
+  Fetch,
+  Error,
+  BooleanResponse,
+  SignatureResponse,
+  SubscriberResponse,
+  TokenResponse,
+  UserConfig,
+  WaffleFlagsResponse,
+} from '@/models';
+import { usePosthog, posthog } from '@/composables/posthog';
+import { dayjsKey } from '@/keys';
+import { userManager } from '@/composables/oidcUserManager';
+import { isOidcAuth, isPasswordAuth } from '@/composables/authSchemes';
+
+const initialUserConfigObject = {
+  language: null,
+  timezone: null,
+  startOfWeek: null,
+} as UserConfig;
+
+const initialUserObject = {
+  email: null,
+  preferredEmail: null,
+  level: null,
+  name: null,
+  settings: initialUserConfigObject,
+  username: null,
+  signedUrl: null,
+  avatarUrl: null,
+  accessToken: null,
+  userLink: null,
+  scheduleSlugs: {},
+  isSetup: false,
+  uniqueHash: null,
+  featureFlags: {},
+} as User;
+
+export const useUserStore = defineStore('user', () => {
+  const data = useLocalStorage(USER_STORAGE_KEY, structuredClone(initialUserObject));
+
+  const call = ref(null);
+
+  /**
+   * Initialize store with data required at runtime
+   *
+   * @param fetch preconfigured function to perform API calls
+   */
+  const init = (fetch: Fetch) => {
+    call.value = fetch;
+  };
+
+  // Init user config if not already available
+  const dj = inject(dayjsKey);
+  const defaultSettings = {
+    timezone: dj.tz.guess(),
+    startOfWeek: 7,
+  };
+
+  if (!data.value?.settings) {
+    // No settings at all? Initialize whole settings to default
+    data.value.settings = structuredClone(defaultSettings);
+  } else {
+    // We have a settings object? See if all keys exists and update only the missing ones
+
+    Object.keys(defaultSettings).forEach((key) => {
+      data.value.settings[key] = data.value.settings[key] ?? defaultSettings[key];
+    });
+  }
+
+  /**
+   * Return the first slug key, or null if they don't have one.
+   */
+  const mySlug = computed((): string | null => {
+    const slugs = data?.value?.scheduleSlugs ?? {};
+    const slugValues = Object.values(slugs);
+
+    return slugValues.length > 0 ? (slugValues[0] as string) : null;
+  });
+
+  /**
+   * Returns their bare userlink without any slugs
+   */
+  const myBaseLink = computed((): string => {
+    const userLink = data?.value?.userLink;
+    if (userLink) {
+      return userLink;
+    }
+
+    return null;
+  });
+
+  /**
+   * Return the first schedule link or their signed url
+   */
+  const myLink = computed((): string => {
+    const userLink = data?.value?.userLink;
+    const slug = mySlug?.value;
+
+    if (userLink) {
+      return slug ? `${userLink}${slug}/` : userLink;
+    }
+
+    return null;
+  });
+
+  /**
+   * True if user has a valid access token
+   */
+  const authenticated = computed((): boolean => !!data.value.accessToken);
+
+  const $reset = () => {
+    if (usePosthog) {
+      posthog.reset();
+    }
+    data.value = structuredClone(initialUserObject);
+  };
+
+  const updateProfile = (subscriber: Subscriber) => {
+    data.value = {
+      // Include the previous values first
+      ...data.value,
+      // Then the new ones!
+      id: subscriber.id,
+      username: subscriber.username,
+      name: subscriber.name,
+      email: subscriber.email,
+      preferredEmail: subscriber?.preferred_email ?? subscriber.email,
+      level: subscriber.level,
+      settings: {
+        language: isOidcAuth ? subscriber.preferred_locale ?? null : null,
+        localeSource: isOidcAuth ? 'keycloak' : undefined,
+        timezone: subscriber.timezone,
+        startOfWeek: subscriber.start_of_week,
+      },
+      avatarUrl: subscriber.avatar_url,
+      isSetup: subscriber.is_setup,
+      userLink: subscriber.user_link,
+      scheduleSlugs: subscriber.schedule_slugs,
+      uniqueHash: subscriber.unique_hash,
+    };
+  };
+
+  /**
+   * Retrieve the current signed url and update store
+   */
+  const updateSignedUrl = async (): Promise<Error> => {
+    const accessToken = data.value.accessToken;
+    const { error, data: sigData }: SignatureResponse = await call.value('me/signature').get().json();
+
+    if (accessToken !== data.value.accessToken) {
+      return { error: false };
+    }
+
+    if (error.value || !sigData.value?.url) {
+      return { error: sigData.value ?? error.value };
+    }
+
+    data.value.signedUrl = sigData.value.url;
+
+    return { error: false };
+  };
+
+  /**
+   * Retrieve the current waffle feature flags and update store
+   */
+  const updateFeatureFlags = async (): Promise<Error> => {
+    const { error, data: flagsData }: WaffleFlagsResponse = await call.value('auth/waffle-flags').get().json();
+
+    if (error.value) {
+      return { error: flagsData.value ?? error.value };
+    }
+
+    // We are getting flags, samples and switches from django-waffle in Accounts
+    // but we only care about flags for now
+    data.value.featureFlags = flagsData.value?.flags ?? {};
+
+    return { error: false };
+  };
+
+  /**
+   * Retrieve the current signed url and update store
+   * @param inputData Subscriber data to throw into the db
+   */
+  const updateUser = async (inputData: Subscriber) => {
+    const accessToken = data.value.accessToken;
+    const { error, data: userData }: SubscriberResponse = await call.value('me').put(inputData).json();
+
+    if (error.value) return { error: error.value };
+
+    if (accessToken !== data.value.accessToken) {
+      // A save can finish after token renewal. Refresh the same account with the new token.
+      if (data.value.accessToken && userData.value?.id != null && userData.value.id === data.value.id) return profile();
+      return { error: false };
+    }
+
+    updateProfile(userData.value);
+    await updateSignedUrl();
+    return { error: false };
+  };
+
+  /**
+   * Retrieve the current signed url and update store
+   */
+  const finishFTUE = async () => call.value('subscriber/setup').post().json();
+
+  /**
+   * Update store with profile data from db
+   */
+  const profile = async (): Promise<Error> => {
+    const accessToken = data.value.accessToken;
+    const { error, data: userData }: SubscriberResponse = await call.value('me').get().json();
+
+    if (accessToken !== data.value.accessToken) {
+      return { error: false };
+    }
+
+    // Type error means they refreshed midway through the request. Don't log them out for this!
+    if (error.value instanceof TypeError) {
+      return { error: error.value as unknown as string };
+    }
+
+    // Failed to get profile data, log this user out and return false
+    if (error.value || !userData.value) {
+      $reset();
+      return { error: userData.value ?? error.value };
+    }
+
+    updateProfile(userData.value);
+
+    return updateSignedUrl();
+  };
+
+  /**
+   * Invalidate the current signed url and replace it with a new one
+   */
+  const changeSignedUrl = async (): Promise<Error> => {
+    const { error, data: sigData }: BooleanResponse = await call.value('me/signature').post().json();
+
+    if (error.value) {
+      return { error: sigData.value ?? error.value };
+    }
+
+    return updateSignedUrl();
+  };
+
+  /**
+   * Request subscriber login
+   * @param username an auth string, could be username, one time token, or session id
+   * @param password or null if oidc authentication
+   */
+  const login = async (username: string, password: string | null): Promise<Error> => {
+    $reset();
+
+    if (isOidcAuth) {
+      data.value.accessToken = (await userManager.getUser())?.access_token ?? null;
+      return await profile();
+    } else if (isPasswordAuth) {
+      // fastapi wants us to send this as formdata :|
+      const formData = new FormData(document.createElement('form'));
+      formData.set('username', username);
+      formData.set('password', password);
+      const { error, data: tokenData }: TokenResponse = await call.value('token').post(formData).json();
+
+      if (error.value || !tokenData.value.access_token) {
+        return { error: tokenData.value ?? error.value };
+      }
+
+      data.value.accessToken = tokenData.value.access_token;
+    } else {
+      return { error: i18n.t('error.loginMethodNotSupported') };
+    }
+
+    return await profile();
+  };
+
+  /**
+   * Do subscriber logout and reset store
+   */
+  const logout = async () => {
+    if (!isOidcAuth) {
+      const { error }: BooleanResponse = await call.value('logout').get().json();
+
+      if (error.value) {
+        // TODO: show error message
+        console.warn('Error logging out: ', error.value);
+      }
+    }
+
+    $reset();
+
+    if (isOidcAuth) {
+      await userManager.signoutRedirect({
+        post_logout_redirect_uri: window.location.origin,
+      });
+    }
+  };
+
+  return {
+    data,
+    init,
+    authenticated,
+    $reset,
+    updateSignedUrl,
+    updateFeatureFlags,
+    profile,
+    updateProfile,
+    changeSignedUrl,
+    login,
+    logout,
+    myBaseLink,
+    myLink,
+    mySlug,
+    updateUser,
+    finishFTUE,
+  };
+});
+
+export const createUserStore = (call: Fetch) => {
+  const store = useUserStore();
+  store.init(call);
+  return store;
+};

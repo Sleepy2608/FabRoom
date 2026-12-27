@@ -1,0 +1,318 @@
+name: deploy-staging-and-create-release
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  id-token: write # required for OIDC connecting to AWS
+  contents: write # This is required to create a release
+
+jobs:
+  prepare-locales:
+    uses: ./.github/workflows/prepare-locales.yml
+
+  build-and-deploy-stage-frontend:
+    needs: prepare-locales
+    environment: staging
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: cd frontend && pnpm install --frozen-lockfile
+
+      - name: Build stage frontend
+        run: |
+          rm -rf frontend/dist  # Clean up from previous build
+          test -s frontend/src/locales/generated.json
+          cp frontend/.env.stage.example frontend/.env.stage
+          cd frontend && pnpm run build --mode ${{ vars.APP_ENV }}
+
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 sync frontend/dist s3://${{ secrets.FRONTEND_BUCKET }}
+          aws cloudfront create-invalidation --distribution-id ${{ secrets.FRONTEND_CF_DISTRO_ID }} --paths '/*'
+
+  build-backend-image:
+    needs: prepare-locales
+    environment: staging
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
+
+      - name: Configure AWS credentials (Pulumi)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          mask-password: 'true'
+
+      - name: Build, tag, and push backend image to Amazon ECR
+        id: build-backend
+        env:
+          ECR_TAG: '${{ steps.login-ecr.outputs.registry }}/thunderbird/appointment:${{ github.sha }}'
+          RELEASE_VERSION: ${{ github.sha }}
+        run: |
+          # Build a docker container and
+          # push it to ECR so that it can
+          # be deployed to ECS.
+          docker build --build-arg "RELEASE_VERSION=$RELEASE_VERSION" -t $ECR_TAG ./backend -f ./backend/Dockerfile
+          docker push $ECR_TAG
+          echo "image_backend=$ECR_TAG" >> $GITHUB_OUTPUT
+          echo $ECR_TAG > new_ecr_tag.txt
+
+      - name: Archive ECR tag
+        uses: actions/upload-artifact@v4
+        with:
+          name: new_ecr_tag
+          path: new_ecr_tag.txt
+
+  deploy-stage-backend:
+    needs:
+      - build-backend-image
+    if: needs.build-backend-image.result == 'success'
+    environment: staging
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download ecr tag
+        uses: actions/download-artifact@v4
+        with:
+            name: 
+              new_ecr_tag
+
+      - name: Configure AWS credentials for Pulumi
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          mask-password: "true"
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.13
+
+      - name: Unpack ECR tag
+        id: get_ecr_tag
+        run: |
+          output=$(cat new_ecr_tag.txt)
+          echo new_ecr_tag=$output >> $GITHUB_OUTPUT
+
+      # The runner image (ubuntu-latest) no longer ships Pulumi, so install it explicitly.
+      # This installs to ~/.pulumi/bin, which the deploy step adds to PATH.
+      - name: Install Pulumi
+        run: |
+          # Download a pinned Pulumi release and verify its checksum before installing it
+          # (SHA-256 from pulumi-3.272.0-checksums.txt on the GitHub release).
+          PULUMI_VERSION=3.272.0
+          PULUMI_SHA256=58d545f2b98761051922008ebd381ecef95484d7f7a5ff7faa15d7a780ea84f6
+          PULUMI_TARBALL="$RUNNER_TEMP/pulumi.tar.gz"
+          curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL -o "$PULUMI_TARBALL" "https://github.com/pulumi/pulumi/releases/download/v${PULUMI_VERSION}/pulumi-v${PULUMI_VERSION}-linux-x64.tar.gz"
+          echo "${PULUMI_SHA256}  ${PULUMI_TARBALL}" | sha256sum --check --strict -
+          mkdir -p "$HOME/.pulumi/bin"
+          tar -xzf "$PULUMI_TARBALL" --strip-components=1 -C "$HOME/.pulumi/bin"
+          rm -f "$PULUMI_TARBALL"
+
+      # Deploy to stage
+      - name: Deploy new image to stage
+        shell: bash
+        env:
+          ECR_TAG: "${{ steps.get_ecr_tag.outputs.new_ecr_tag }}"
+          PULUMI_ACCESS_TOKEN: "${{ secrets.PULUMI_ACCESS_TOKEN }}"
+        run: |
+          # Update the PATH to include the right version of Pulumi; this is non-trivial or impossible
+          # to do with the GHA workflow "env" settings above.
+          export PATH="/home/runner/.pulumi/bin:$PATH"
+
+          cd pulumi
+
+          # Create a YAML config stump containing only the new image tag as a YAML variable
+          echo ".apmt_image: &APMT_IMAGE $ECR_TAG" > newimage.yaml
+
+          # Use yq to merge the stump into the main config
+          yq -i '. *= load("newimage.yaml")' config.stage.yaml
+
+          # Set up the Pulumi environment and update the service
+          export PULUMI_CONFIG_PASSPHRASE="${{ secrets.PULUMI_PASSPHRASE }}"
+          pulumi login
+          pulumi stack select stage
+          pulumi up -y --diff \
+            --target 'urn:pulumi:stage::appointment::tb:fargate:FargateClusterWithLogging$aws:ecs/taskDefinition:TaskDefinition::appointment-stage-fargate-backend-taskdef' \
+            --target 'urn:pulumi:stage::appointment::tb:fargate:AutoscalingFargateCluster::appointment-stage-afc-appointment' \
+            --target-dependents
+
+  create-release:
+    needs:
+      - prepare-locales
+      - build-backend-image
+      - build-and-deploy-stage-frontend
+      - deploy-stage-backend
+    if: |
+      !cancelled() &&
+      !contains(needs.*.result, 'cancelled') &&
+      needs.prepare-locales.result == 'success' &&
+      needs.build-backend-image.result == 'success' &&
+      !contains(needs.*.result, 'failure')
+    environment: production
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: cd frontend && pnpm install --frozen-lockfile
+
+      - name: Build prod frontend
+        run: |
+          test -s frontend/src/locales/generated.json
+          cp frontend/.env.prod.example frontend/.env.prod
+          cd frontend && pnpm run build --mode ${{ vars.APP_ENV }}
+          zip -r ../frontend.zip dist
+
+      - name: Download ECR tag
+        uses: actions/download-artifact@v4
+        with:
+            name: 
+              new_ecr_tag
+      
+      - name: Zip Pulumi
+        run: |
+          # Remove any lingering build pieces that may exist
+          pushd pulumi
+          rm -rf appointment_pulumi.egg-info build __pycache__ .ruff_cache venv
+          popd
+
+          # Tarbizz the Pulumi IaC
+          tar -cvjf pulumi.tbz pulumi/
+
+      - name: Create release tag
+        id: create-release-tag
+        run: echo "tag_name=r-$(printf %04d $GITHUB_RUN_NUMBER)" >> $GITHUB_OUTPUT
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.create-release-tag.outputs.tag_name }}
+          name: Release ${{ steps.create-release-tag.outputs.tag_name }}
+          body: |
+            ## Info
+            Commit ${{ github.sha }} was deployed to `stage`. [See code diff](${{ github.event.compare }}).
+
+            It was initialized by [${{ github.event.sender.login }}](${{ github.event.sender.html_url }}).
+
+            ## How to Promote?
+            In order to promote this to prod, edit the draft and press **"Publish release"**.
+          draft: true
+          # Pin the tag to the commit that was built
+          target_commitish: ${{ github.sha }}
+          files: |
+            new_ecr_tag.txt
+            frontend.zip
+            pulumi.tbz
+
+  e2e-tests-browserstack-stage:
+    name: e2e-tests-browserstack-stage
+    needs: create-release
+    if: ${{ success() && !cancelled() }} # only proceed if last steps passed and job hasn't been cancelled
+    runs-on: ubuntu-24.04
+    environment: staging
+    env:
+      TB_ACCTS_EMAIL: ${{ secrets.E2E_APPT_STAGE_TB_ACCTS_EMAIL }}
+      TB_ACCTS_PWORD: ${{ secrets.E2E_APPT_STAGE_TB_ACCTS_PWORD }}
+      APPT_DISPLAY_NAME: ${{ secrets.E2E_APPT_STAGE_DISPLAY_NAME }}
+      APPT_MY_SHARE_LINK: ${{ secrets.E2E_APPT_STAGE_MY_SHARE_LINK }}
+      APPT_BOOKEE_NAME: ${{ secrets.E2E_APPT_STAGE_BOOKEE_NAME }}
+      APPT_BOOKEE_EMAIL: ${{ secrets.E2E_APPT_STAGE_BOOKEE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'test/e2e/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: |
+          cd ./test/e2e
+          pnpm install --frozen-lockfile
+
+      - name: BrowserStack Env Setup
+        uses: browserstack/github-actions/setup-env@master
+        with:
+          username:  ${{ secrets.BROWSERSTACK_USERNAME }}
+          access-key: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+          project-name: 'Thunderbird Appointment'
+          build-name: 'E2E Tests: BUILD_INFO'
+
+      - name: Stage Sanity E2E Tests on Desktop Firefox
+        run: |
+          cd ./test/e2e
+          cp .env.stage.example .env
+          pnpm run stage-sanity-test-browserstack-firefox

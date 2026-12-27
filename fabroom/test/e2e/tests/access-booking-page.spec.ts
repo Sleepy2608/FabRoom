@@ -1,0 +1,64 @@
+import { test, expect, type Page } from '@playwright/test';
+import { BookingPage } from '../pages/booking-page';
+import { DashboardPage } from '../pages/dashboard-page';
+
+import {
+  APPT_DISPLAY_NAME,
+  PLAYWRIGHT_TAG_PROD_SANITY,
+  TIMEOUT_60_SECONDS,
+  APPT_TARGET_ENV,
+  TIMEOUT_1_SECOND,
+} from '../const/constants';
+
+var bookingPage: BookingPage;
+var dashboardPage: DashboardPage;
+
+// verify booking page loaded successfully
+const verifyBookingPageLoaded = async (page: Page) => {
+  await expect(bookingPage.titleText).toBeVisible({ timeout: TIMEOUT_60_SECONDS });
+  await expect(bookingPage.titleText).toContainText(APPT_DISPLAY_NAME);
+  await expect(bookingPage.bookATimeToMeetText).toBeVisible();
+  await expect(bookingPage.bookATimeToMeetText).toContainText(APPT_DISPLAY_NAME);
+  await expect(bookingPage.bookingCalendarHdrSun).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrMon).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrTue).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrWed).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrThu).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrFri).toBeVisible();
+  await expect(bookingPage.bookingCalendarHdrSat).toBeVisible();
+
+  // verify calendar header
+  const today: Date = new Date();
+  const curMonth: string = today.toLocaleString('default', { month: 'short' });
+  const curYear: string = String(today.getFullYear());
+
+  // by default the booker page displays the current week; check week picker button
+  // text is visible and contains correct month
+  const currentDate = new Date();
+  const monthName = currentDate.toLocaleString('default', { month: 'long' });
+  expect(await bookingPage.bookingWeekPickerBtn.textContent()).toContain(monthName);
+}
+
+test.beforeEach(async ({ page }) => {
+  bookingPage = new BookingPage(page);
+  dashboardPage = new DashboardPage(page);
+});
+
+test.describe('access booking page on desktop browser', () => {
+  test('able to access booking page via short link', {
+    tag: [PLAYWRIGHT_TAG_PROD_SANITY],
+  }, async ({ page }) => {
+    await bookingPage.gotoBookingPageShortUrl();
+    await verifyBookingPageLoaded(page);
+  });
+
+  test('able to access booking page via long link on desktop browser', {
+    tag: [PLAYWRIGHT_TAG_PROD_SANITY]
+  }, async ({ page }) => {
+    // not supported on local dev env
+    if (APPT_TARGET_ENV != 'dev') {
+      await bookingPage.gotoBookingPageLongUrl();
+      await verifyBookingPageLoaded(page);
+    }
+  });
+});

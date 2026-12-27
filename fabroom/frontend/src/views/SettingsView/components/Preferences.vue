@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import { computed, inject } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { dayjsKey } from '@/keys';
+import { BubbleSelect, SelectInput } from '@thunderbirdops/services-ui';
+import { useSettingsStore } from '@/stores/settings-store';
+import { storeToRefs } from 'pinia';
+
+const { t, locale } = useI18n();
+const dj = inject(dayjsKey);
+
+const settingsStore = useSettingsStore();
+const { currentState } = storeToRefs(settingsStore);
+
+// Default Time Zone
+// @ts-expect-error ignore type err
+// See https://github.com/microsoft/TypeScript/issues/49231
+const timezoneOptions = Intl.supportedValuesOf('timeZone').map((timezone: string) => ({
+  label: timezone.replaceAll('_', ' '),
+  value: timezone,
+}));
+
+const defaultTimeZone = computed({
+  get: () => currentState.value.defaultTimeZone,
+  set: (value) => {
+    settingsStore.$patch({ currentState: { defaultTimeZone: value } });
+  },
+});
+
+// Start of Week
+// Generate options dynamically using dayjs to respect current locale
+const availableStartOfTheWeekOptions = computed(() => {
+  // ISO weekday values: 1=Monday, 2=Tuesday, ..., 7=Sunday
+  // dayjs weekday values: 0=Sunday, 1=Monday, ..., 6=Saturday
+  const allDays = [
+    { iso: 7, dayjsDay: 0 }, // Sunday
+    { iso: 1, dayjsDay: 1 }, // Monday
+    { iso: 2, dayjsDay: 2 }, // Tuesday
+    { iso: 3, dayjsDay: 3 }, // Wednesday
+    { iso: 4, dayjsDay: 4 }, // Thursday
+    { iso: 5, dayjsDay: 5 }, // Friday
+    { iso: 6, dayjsDay: 6 }, // Saturday
+  ];
+
+  return allDays.map((day) => ({
+    label: dj().locale(locale.value).day(day.dayjsDay).format('ddd'),
+    value: day.iso,
+  }));
+});
+
+const startOfWeek = computed({
+  get: () => {
+    return [currentState.value.startOfWeek];
+  },
+  set: (value) => {
+    settingsStore.$patch({ currentState: { startOfWeek: value[0] } });
+  },
+});
+</script>
+
+<script lang="ts">
+export default {
+  name: 'SettingsViewPreferences',
+};
+</script>
+
+<template>
+  <header>
+    <h2>{{ t('heading.preferences') }}</h2>
+  </header>
+
+  <div class="form-field-container">
+    <select-input
+      name="default-time-zone"
+      :options="timezoneOptions"
+      v-model="defaultTimeZone"
+      data-testid="settings-preferences-default-time-zone-select"
+    >
+      {{ t('label.defaultTimeZone') }}
+    </select-input>
+
+    <bubble-select
+      name="start-of-week"
+      class="start-of-week-bubble-select"
+      v-model="startOfWeek"
+      single-selection
+      :options="availableStartOfTheWeekOptions"
+      :required="false"
+    >
+      {{ t('label.startOfWeek') }}
+    </bubble-select>
+  </div>
+</template>
+
+<style scoped>
+@import '@/assets/styles/custom-media.pcss';
+
+header {
+  margin-block-end: 1.5rem;
+}
+
+h2 {
+  color: var(--colour-ti-highlight);
+  font-size: 1.5rem;
+  font-family: metropolis;
+}
+
+.form-field-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+:deep(.bubble-list) {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.5rem;
+}
+</style>

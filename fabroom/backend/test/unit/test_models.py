@@ -1,0 +1,169 @@
+from appointment.database import models, repo, schemas
+from appointment.database.models import calculate_encrypted_length
+from appointment.utils import encrypt
+
+
+class TestMisc:
+    def test_calculate_encrypted_length(self, faker):
+        """Ensures an encrypted string is equal to our length calc method.
+        We have a list of clear_strs which are random bits of text with variable length.
+        We encrypt it (same method used for db fields) and run it through our calculate method,
+        and assert they are the same length"""
+        clear_strs = [
+            'a',
+            faker.text(max_nb_chars=7),
+            faker.text(max_nb_chars=32),
+            faker.text(max_nb_chars=64),
+            faker.text(max_nb_chars=82),
+            faker.text(max_nb_chars=128),
+            faker.text(max_nb_chars=250),
+            faker.text(max_nb_chars=256),
+            faker.text(max_nb_chars=300),
+            faker.text(max_nb_chars=512),
+            faker.text(max_nb_chars=1024),
+            faker.text(max_nb_chars=2048),
+        ]
+        for i, clear_str in enumerate(clear_strs):
+            assert len(encrypt(clear_str)) == calculate_encrypted_length(len(clear_str))
+
+
+class TestAppointment:
+    def test_appointment_uuids_are_unique(self, with_db, make_caldav_calendar):
+        calendar = make_caldav_calendar()
+        with with_db() as db:
+
+            def get_data():
+                return schemas.AppointmentFull(
+                    title='test',
+                    details='my appointment!',
+                    calendar_id=calendar.id,
+                )
+
+            assert len(db.query(models.Appointment).all()) == 0
+
+            appointments = [
+                repo.appointment.create(db, get_data()),
+                repo.appointment.create(db, get_data()),
+                repo.appointment.create(db, get_data()),
+                repo.appointment.create(db, get_data()),
+            ]
+
+            assert len(db.query(models.Appointment).all()) == len(appointments)
+
+            for appointment in appointments:
+                assert len(db.query(models.Appointment).filter(models.Appointment.uuid == appointment.uuid).all()) == 1
+
+
+class TestSubscriber:
+    def test_get_external_connection_by_type_only(self, with_db, make_basic_subscriber, make_external_connections):
+        """Test that get_external_connection returns the first connection of
+        the specified type when no type_id is provided"""
+
+        with with_db() as db:
+            subscriber = make_basic_subscriber()
+            db.add(subscriber)
+
+            # Create multiple external connections of the same type
+            make_external_connections(
+                subscriber_id=subscriber.id, type=models.ExternalConnectionType.google, type_id='google_id_1'
+            )
+            make_external_connections(
+                subscriber_id=subscriber.id, type=models.ExternalConnectionType.google, type_id='google_id_2'
+            )
+
+            db.refresh(subscriber)
+
+            # Should return the first Google connection
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google)
+            assert result is not None
+            assert result.type == models.ExternalConnectionType.google
+            assert result.type_id == 'google_id_1'
+
+            # Should return None for non-existent type
+            result = subscriber.get_external_connection(models.ExternalConnectionType.zoom)
+            assert result is None
+
+    def test_get_external_connection_by_type_and_type_id(
+        self, with_db, make_basic_subscriber, make_external_connections
+    ):
+        """Test that get_external_connection returns the specific connection when both type and type_id are provided"""
+        with with_db() as db:
+            subscriber = make_basic_subscriber()
+            db.add(subscriber)
+
+            # Create multiple external connections of the same type with different type_ids
+            make_external_connections(
+                subscriber_id=subscriber.id, type=models.ExternalConnectionType.google, type_id='google_id_1'
+            )
+            make_external_connections(
+                subscriber_id=subscriber.id, type=models.ExternalConnectionType.google, type_id='google_id_2'
+            )
+
+            db.refresh(subscriber)
+
+            # Should return the specific connection with matching type_id
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google, type_id='google_id_1')
+            assert result is not None
+            assert result.type == models.ExternalConnectionType.google
+            assert result.type_id == 'google_id_1'
+
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google, type_id='google_id_2')
+            assert result is not None
+            assert result.type == models.ExternalConnectionType.google
+            assert result.type_id == 'google_id_2'
+
+            # Should return None for non-existent type_id
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google, type_id='non_existent_id')
+            assert result is None
+
+    def test_get_external_connection_no_connections(self, with_db, make_basic_subscriber):
+        """Test that get_external_connection returns None when subscriber has no external connections"""
+        with with_db() as db:
+            subscriber = make_basic_subscriber()
+            db.add(subscriber)
+            db.refresh(subscriber)
+
+            # Should return None when no connections exist
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google)
+            assert result is None
+
+            result = subscriber.get_external_connection(models.ExternalConnectionType.google, type_id='any_id')
+            assert result is None
+
+
+class TestExternalConnection:
+    def test_update_token_google_with_type_id(self, with_db, make_basic_subscriber, make_external_connections):
+        """Test that update_token works for Google connections with type_id"""
+        with with_db() as db:
+            subscriber = make_basic_subscriber()
+            db.add(subscriber)
+
+            # Create a Google external connection
+            connection = make_external_connections(
+                subscriber_id=subscriber.id,
+                type=models.ExternalConnectionType.google,
+                type_id='test_google_id',
+                token='old_token',
+            )
+
+            # Update the token
+            new_token = 'new_google_token'
+            result = repo.external_connection.update_token(
+                db, new_token, subscriber.id, models.ExternalConnectionType.google, 'test_google_id'
+            )
+
+            assert result is not None
+            assert result.token == new_token
+            assert result.id == connection.id
+
+    def test_update_token_google_without_type_id_returns_none(self, with_db, make_basic_subscriber):
+        """Test that update_token returns None for Google connections without type_id"""
+        with with_db() as db:
+            subscriber = make_basic_subscriber()
+            db.add(subscriber)
+
+            result = repo.external_connection.update_token(
+                db, 'new_token', subscriber.id, models.ExternalConnectionType.google
+            )
+
+            assert result is None

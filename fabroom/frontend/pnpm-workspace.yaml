@@ -1,0 +1,12 @@
+allowBuilds:
+  '@sentry/cli': true
+  core-js: true
+  msw: true
+  unrs-resolver: true
+overrides:
+  postcss-selector-parser@<7.1.6: ^7.1.6
+  glob@>=9.0.0 <14.0.2: ^14.0.2
+  # GHSA-c859-jr93-m5j4, GHSA-3924-r96c-gp9w: editorconfig (via @vue/test-utils >
+  # js-beautify) depends on minimatch ^9; no editorconfig release reachable from
+  # js-beautify uses minimatch >= 11.0.10. Remove when that chain moves to it.
+  editorconfig>minimatch: ^11.0.10

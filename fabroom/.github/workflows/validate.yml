@@ -1,0 +1,234 @@
+name: validate
+
+concurrency:
+  # A newer revision of the same PR supersedes the old one. Manual runs remain
+  # independent so they cannot cancel one another.
+  group: validate-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+on:
+  # Fork PRs push to the fork, never here, so `push` alone means external
+  # contributions are never validated before merge. On `pull_request` from a fork
+  # GitHub withholds every secret and forces GITHUB_TOKEN to read-only, and this
+  # repo already requires approval for outside collaborators' runs, so each one
+  # waits for a maintainer to click "Approve and run workflows".
+  pull_request:
+    branches:
+      - main
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read    # This is required for actions/checkout
+
+jobs:
+  detect-changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      validate-backend: ${{ steps.check.outputs.validate-backend }}
+      validate-frontend: ${{ steps.check.outputs.validate-frontend }}
+      validate-pulumi: ${{ steps.check.outputs.validate-pulumi }}
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: dorny/paths-filter@v3
+      id: check
+      with:
+        filters: |
+          validate-backend:
+            - 'backend/**'
+            - 'scripts/prepare-locales.py'
+            - '.github/workflows/prepare-locales.yml'
+            - '.github/workflows/validate.yml'
+          validate-frontend:
+            - 'frontend/**'
+            - 'scripts/prepare-locales.py'
+            - '.github/workflows/prepare-locales.yml'
+            - '.github/workflows/validate.yml'
+          validate-pulumi:
+            - 'pulumi/**'
+            - '.github/workflows/validate.yml'
+
+  prepare-locales:
+    needs: detect-changes
+    if: needs.detect-changes.outputs.validate-backend == 'true' || needs.detect-changes.outputs.validate-frontend == 'true'
+    uses: ./.github/workflows/prepare-locales.yml
+
+  validate-backend:
+    needs: [detect-changes, prepare-locales]
+    runs-on: ubuntu-latest
+    if: needs.detect-changes.outputs.validate-backend == 'true'
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          cd ./backend
+          python -m pip install --upgrade pip
+          python -m pip install -e .'[test]'
+
+      - name: Test with pytest
+        env:
+          APPOINTMENT_REQUIRE_TRANSLATIONS: 'true'
+        working-directory: ./backend
+        run: |
+          current_dir=$(pwd)
+          coverage run --data-file $current_dir/.coverage -m pytest --disable-warnings -s
+
+      - name: Generate code coverage report
+        working-directory: ./backend
+        continue-on-error: true
+        run: |
+          coverage report
+
+      - name: Backend lint check
+        run: |
+          cd ./backend && ruff check
+
+      - name: Backend formatting check
+        run: |
+          cd ./backend && ruff format --check
+
+  validate-frontend:
+    needs: [detect-changes, prepare-locales]
+    runs-on: ubuntu-latest
+    if: needs.detect-changes.outputs.validate-frontend == 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install prepared translations
+        uses: actions/download-artifact@v4
+        with:
+          name: appointment-locales
+          path: .
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'frontend/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: |
+          cd ./frontend
+          pnpm install --frozen-lockfile
+
+      - name: Frontend lint check
+        run: |
+          cd ./frontend && pnpm run lint
+
+      - name: Build frontend
+        run: |
+          cd ./frontend && pnpm run build
+
+      - name: Test with vitest
+        env:
+          APPOINTMENT_REQUIRE_TRANSLATIONS: 'true'
+        run: |
+          cd ./frontend && pnpm run test --run
+
+  # `nginx -t` is necessary but NOT sufficient: mis-scoping an add_header or
+  # breaking the /assets/ match is syntactically valid and only fails at request
+  # time. A *total* root mis-scope is not the gap -- that one fails closed, since
+  # / itself 404s and the rollout's readiness probe never goes green. The gap is
+  # breakage confined to /assets/, or a wrong or leaked Cache-Control value on a
+  # path that still returns 200: neither the readiness probe nor the synthetic
+  # analysis can see those, so they promote green. Runs the shipped conf in a stock
+  # nginx image over a synthetic dist tree: no npm build, no registry auth, no
+  # AWS creds.
+  validate-frontend-nginx:
+    needs: detect-changes
+    runs-on: ubuntu-latest
+    if: needs.detect-changes.outputs.validate-frontend == 'true'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test nginx config behaviour
+        run: ./frontend/docker/test-nginx-config.sh
+
+  validate-pulumi:
+    needs: detect-changes
+    runs-on: ubuntu-latest
+    if: needs.detect-changes.outputs.validate-pulumi == 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          cd ./pulumi
+          python -m pip install --upgrade pip
+          python -m pip install -e .'[dev]'
+      
+      - name: "Ruff: Format checks"
+        run: |
+          cd ./pulumi
+          ruff format
+      
+      - name: "Ruff: Style/sanity checks"
+        run: |
+          cd ./pulumi
+          ruff check
+
+  # Branch protection should require only this stable check. The component jobs
+  # are intentionally skipped when their paths are unchanged, while this job
+  # still reports whether every applicable validation completed successfully.
+  validate-required:
+    if: always()
+    needs:
+      - detect-changes
+      - prepare-locales
+      - validate-backend
+      - validate-frontend
+      - validate-frontend-nginx
+      - validate-pulumi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check validation results
+        env:
+          DETECT_CHANGES_RESULT: ${{ needs.detect-changes.result }}
+          LOCALES_RESULT: ${{ needs.prepare-locales.result }}
+          BACKEND_RESULT: ${{ needs.validate-backend.result }}
+          FRONTEND_RESULT: ${{ needs.validate-frontend.result }}
+          FRONTEND_NGINX_RESULT: ${{ needs.validate-frontend-nginx.result }}
+          PULUMI_RESULT: ${{ needs.validate-pulumi.result }}
+        run: |
+          if [[ "$DETECT_CHANGES_RESULT" != "success" ]]; then
+            echo "detect-changes finished with: $DETECT_CHANGES_RESULT"
+            exit 1
+          fi
+
+          for result in \
+            "$LOCALES_RESULT" \
+            "$BACKEND_RESULT" \
+            "$FRONTEND_RESULT" \
+            "$FRONTEND_NGINX_RESULT" \
+            "$PULUMI_RESULT"; do
+            if [[ "$result" != "success" && "$result" != "skipped" ]]; then
+              echo "A validation job finished with: $result"
+              exit 1
+            fi
+          done

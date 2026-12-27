@@ -1,0 +1,7 @@
+.agents/
+AGENTS.md
+node_modules/
+.DS_Store
+fab/
+README.md
+.env

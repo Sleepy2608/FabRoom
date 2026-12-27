@@ -1,0 +1,168 @@
+name: deploy-production
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write # required for OIDC connecting to AWS
+  contents: read
+
+jobs:
+  deploy-prod-frontend:
+    if: startsWith(github.ref_name, 'r-') # the prefix we have added to the tag
+    environment: production
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Clean up before Pulumi release
+        run: rm -rf dist
+
+      - name: Get Artifact from Release
+        uses: dsaltares/fetch-gh-release-asset@master
+        with:
+          version: ${{ github.event.release.id }}
+          file: frontend.zip
+
+      - name: Unzip Artifact
+        run: unzip frontend.zip
+
+      - name: Deploy frontend to S3
+        run: |
+          aws s3 sync ./dist "s3://${{ secrets.FRONTEND_BUCKET }}"
+          aws cloudfront create-invalidation --distribution-id ${{ secrets.FRONTEND_CF_DISTRO_ID }} --paths "/*"
+
+  deploy-prod-backend:
+    if: startsWith(github.ref_name, 'r-') # the prefix we have added to the tag
+    environment: production
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download ECR tag artifact
+        uses: dsaltares/fetch-gh-release-asset@master
+        with:
+          version: ${{ github.event.release.id }}
+          file: new_ecr_tag.txt
+      
+      - name: Download Pulumi IaC artifact
+        uses: dsaltares/fetch-gh-release-asset@master
+        with:
+          version: ${{ github.event.release.id }}
+          file: pulumi.tbz
+      
+      - name: Extract ECR tag from artifact
+        id: pulumi-tag-extract
+        run: |
+          echo "pulumi_tag=$(cat new_ecr_tag.txt)" >> $GITHUB_OUTPUT
+
+      - name: Configure AWS credentials (Pulumi)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: eu-central-1
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          mask-password: "true"
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.13
+
+      - name: Set up Pulumi environment
+        id: pulumi-env
+        shell: bash
+        run: |
+          tar -xvf pulumi.tbz
+          # Download a pinned Pulumi release and verify its checksum before installing it
+          # (SHA-256 from pulumi-3.272.0-checksums.txt on the GitHub release).
+          PULUMI_VERSION=3.272.0
+          PULUMI_SHA256=58d545f2b98761051922008ebd381ecef95484d7f7a5ff7faa15d7a780ea84f6
+          PULUMI_TARBALL="$RUNNER_TEMP/pulumi.tar.gz"
+          curl --proto "=https" --proto-redir "=https" --tlsv1.2 -fsSL -o "$PULUMI_TARBALL" "https://github.com/pulumi/pulumi/releases/download/v${PULUMI_VERSION}/pulumi-v${PULUMI_VERSION}-linux-x64.tar.gz"
+          echo "${PULUMI_SHA256}  ${PULUMI_TARBALL}" | sha256sum --check --strict -
+          mkdir -p "$HOME/.pulumi/bin"
+          tar -xzf "$PULUMI_TARBALL" --strip-components=1 -C "$HOME/.pulumi/bin"
+          rm -f "$PULUMI_TARBALL"
+
+      - name: Deploy to prod
+        shell: bash
+        env:
+          PULUMI_ACCESS_TOKEN: "${{ secrets.PULUMI_ACCESS_TOKEN }}"
+        run: |
+          # Update the PATH to include the right version of Pulumi; this is non-trivial or impossible
+          # to do with the GHA workflow "env" settings.
+          export PATH="/home/runner/.pulumi/bin:$PATH"
+
+
+          # Create a YAML config stump containing only the new image tag as a YAML variable
+          cd pulumi
+          echo ".apmt_image: &APMT_IMAGE ${{ steps.pulumi-tag-extract.outputs.pulumi_tag }}" > newimage.yaml
+
+          # Use yq to merge the stump into the main config
+          yq -i '. *= load("newimage.yaml")' config.prod.yaml
+          export PULUMI_CONFIG_PASSPHRASE='${{ secrets.PULUMI_PASSPHRASE }}'
+
+          # Set up the Pulumi environment and update the service
+          pulumi login
+          pulumi stack select prod
+          TBPULUMI_DISABLE_PROTECTION=True \
+            pulumi up -y --diff \
+            --target 'urn:pulumi:prod::appointment::tb:fargate:FargateClusterWithLogging$aws:ecs/taskDefinition:TaskDefinition::appointment-prod-fargate-backend-taskdef' \
+            --target 'urn:pulumi:prod::appointment::tb:fargate:AutoscalingFargateCluster::appointment-prod-afc-appointment' \
+            --target-dependents
+
+  prod-sanity-browserstack:
+    name: prod-sanity-browserstack
+    needs: [deploy-prod-backend, deploy-prod-frontend]
+    runs-on: ubuntu-24.04
+    environment: production
+    env:
+      TB_ACCTS_EMAIL: ${{ secrets.E2E_APPT_PROD_TB_ACCTS_EMAIL }}
+      TB_ACCTS_PWORD: ${{ secrets.E2E_APPT_PROD_TB_ACCTS_PWORD }}
+      APPT_DISPLAY_NAME: ${{ secrets.E2E_APPT_PROD_DISPLAY_NAME }}
+      APPT_MY_SHARE_LINK: ${{ secrets.E2E_APPT_PROD_MY_SHARE_LINK }}
+      APPT_BOOKEE_NAME: ${{ secrets.E2E_APPT_PROD_BOOKEE_NAME }}
+      APPT_BOOKEE_EMAIL: ${{ secrets.E2E_APPT_PROD_BOOKEE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.15.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: 'test/e2e/pnpm-lock.yaml'
+
+      - name: Install dependencies
+        run: |
+          cd ./test/e2e
+          pnpm install --frozen-lockfile
+
+      - name: BrowserStack Env Setup
+        uses: browserstack/github-actions/setup-env@master
+        with:
+          username:  ${{ secrets.BROWSERSTACK_USERNAME }}
+          access-key: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+          project-name: 'Thunderbird Appointment'
+          build-name: 'Production Deployment Tests: BUILD_INFO'
+
+      - name: Production Sanity E2E Tests on Desktop Firefox
+        run: |
+          cd ./test/e2e
+          cp .env.prod.example .env
+          pnpm run prod-sanity-test-browserstack-firefox

@@ -1,0 +1,24 @@
+{% set copy_list = l10n('mail-brand-footer', lang=lang if lang else None).split("\n") %}
+<div style="font-size: 11px; font-weight: 400; text-align: center;">
+  <div style="margin-bottom: 12px;">
+    <a
+      href="{{ privacy_policy_url }}"
+      style="color:{{ colour_text_base }}; padding: 6px 12px; white-space: nowrap;"
+    >{{ l10n('mail-brand-footer-privacy', lang=lang if lang else None) }}</a>
+    <a
+      href="{{ terms_url }}"
+      style="color:{{ colour_text_base }}; padding: 6px 12px; white-space: nowrap;"
+    >{{ l10n('mail-brand-footer-legal', lang=lang if lang else None) }}</a>
+    <a
+      href="https://www.mozilla.org/about/governance/policies/participation/"
+      style="color:{{ colour_text_base }}; padding: 6px 12px; white-space: nowrap;"
+    >{{ l10n('mail-brand-footer-participation', lang=lang if lang else None) }}</a>
+    <a
+      href="https://support.tb.pro/hc/en-us"
+      style="color:{{ colour_text_base }}; padding: 6px 12px; white-space: nowrap;"
+    >{{ l10n('mail-brand-footer-support', lang=lang if lang else None) }}</a>
+  </div>
+  {% for copy in copy_list %}
+    <div style="color:{{ colour_text_base }}; font-size: 12px;">{{ copy|safe }}&nbsp;</div>
+  {% endfor %}
+</div>

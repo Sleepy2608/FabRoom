@@ -1,0 +1,62 @@
+{% extends "includes/base.jinja2" %}
+{# Helper vars #}
+{% set clock_icon_img = '<img style="display: block; width: 12px; height: 12px;" alt="" src="cid:%(cid)s" />'|format(cid=clock_icon_cid) %}
+{% set success_icon_img = '<img style="display: inline-block; width: 16px; height: 16px; vertical-align: middle;" alt="" src="cid:%(cid)s" />'|format(cid=check_icon_cid) %}
+{# Code begins! #}
+{% block introduction %}
+  <div style="color: {{ colour_text_base }}; font-size: 20px; font-weight: 600; margin-bottom: 16px;">
+    {{ l10n('invite-mail-html-heading', {'name': name, 'email': email}, lang) }}
+  </div>
+  <div style="color: {{ colour_text_base }}; font-size: 14px; line-height: 1.23;">
+    {{ l10n('invite-mail-html-subheading', lang=lang) }}
+  </div>
+{% endblock %}
+{% block information %}
+  <div style="
+    display: inline-block;
+    border: 1px solid {{ colour_ti_success }};
+    border-radius: 999px;
+    padding: 0 12px 0 4px;
+    margin-bottom: 12px;
+    background-color: {{ colour_success_soft }};
+    color: {{ colour_icon_secondary }};
+    font-size: 11px;
+    line-height: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+  ">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle;"><tr>
+      <td style="vertical-align: middle;">{{ success_icon_img|safe }}</td>
+      <td class="apmt-badge-text" style="vertical-align: middle; padding-left: 4px; white-space: nowrap; font-size: 11px; line-height: 12px; font-weight: 600; text-transform: uppercase; color: {{ colour_icon_secondary }};">{{ l10n('invite-mail-html-badge', lang=lang) }}</td>
+    </tr></table>
+  </div>
+  <div style="font-size: 20px; font-weight: 600; color: {{ colour_icon_secondary }}; margin-bottom: 4px;">
+    {{ schedule_name }}
+  </div>
+  <div style="margin-bottom: 4px;">
+    {{ l10n('mail-date-time', {'day': day, 'time': start_time, 'timezone': timezone}, lang=lang) }}
+  </div>
+  <div style="color: {{ colour_icon_secondary }}; font-size: 10px; font-weight: 700; text-transform: uppercase; margin-bottom: 16px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle;"><tr>
+      <td style="vertical-align: middle;">{{ clock_icon_img|safe }}</td>
+      <td style="vertical-align: middle; padding-left: 3px; white-space: nowrap; font-size: 10px; line-height: 12px; font-weight: 700; text-transform: uppercase; color: {{ colour_icon_secondary }};">{{ l10n('mail-html-time', {'duration': duration}, lang) }}</td>
+    </tr></table>
+  </div>
+  <hr style="border: none; border-top: 1px solid {{ colour_border }}; margin: 0 0 16px 0;" />
+  {% if meeting_link_url %}
+  <div style="margin-bottom: 12px;">
+    <a href="{{ meeting_link_url }}" style="color: {{ colour_primary }}; text-decoration: underline; text-underline-offset: 2px; font-size: 13px;">
+      {{ l10n('invite-mail-html-meeting-link', lang=lang) }}
+    </a>
+  </div>
+  {% endif %}
+  <div style="color: {{ colour_text_base }}; font-size: 14px; line-height: 1.23;">
+    {{ l10n('mail-html-meeting-with', lang=lang) }}<br />
+    {{ attendee_email }}
+  </div>
+{% endblock %}
+{% block call_to_action %}
+  {% if cancel_url %}
+  {% include './includes/cancel_booking.jinja2' %}
+  {% endif %}
+{% endblock %}
