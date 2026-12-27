@@ -489,7 +489,7 @@ def modify_my_appointment(
 ):
     # TODO: This endpoint shouldn't be used until the modify appointment
     #       scoping has been done!
-    #       https://github.com/thunderbird/appointment/issues/1146
+    #       https://github.com/Sleepy2608/FabRoom
     raise HTTPException(status_code=403)
 
     """endpoint to modify an appointment"""

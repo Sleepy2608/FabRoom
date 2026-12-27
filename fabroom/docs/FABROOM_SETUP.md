@@ -1,6 +1,6 @@
 # FabRoom Backend Setup & Deployment Guide
 
-Upstream base commit (`thunderbird/appointment`, branch `main`): `9b8db54306ae63fd7c094e958f59db4f6b3db216`
+Repository: `https://github.com/Sleepy2608/FabRoom`
 
 ## 1. Local Development Quick Start
 

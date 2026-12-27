@@ -2,8 +2,8 @@
 
 ### Special variables used throughout this file
 
-# Update this value to update all containers based on the thunderbird/appointment image
-.apmt_image: &APMT_IMAGE 768512802988.dkr.ecr.eu-central-1.amazonaws.com/thunderbird/appointment:254c359689cf6a28497f8923b191bc4e87ccb777
+# Update this value to update all containers based on the sleepy2608/fabroom image
+.apmt_image: &APMT_IMAGE 768512802988.dkr.ecr.eu-central-1.amazonaws.com/sleepy2608/fabroom:254c359689cf6a28497f8923b191bc4e87ccb777
 
 # These variables are common to Accounts application environments. Some tasks will require additional configuration.
 .app_env: &VAR_APP_ENV {name: "APP_ENV", value: "dev"}
@@ -480,9 +480,9 @@ resources:
 
       registries:
         celery:
-          - arn:aws:ecr:eu-central-1:768512802988:repository/thunderbird/appointment*
+          - arn:aws:ecr:eu-central-1:768512802988:repository/sleepy2608/fabroom*
         flower:
-          - arn:aws:ecr:eu-central-1:768512802988:repository/thunderbird/appointment*
+          - arn:aws:ecr:eu-central-1:768512802988:repository/sleepy2608/fabroom*
 
       secrets:
         celery:
@@ -536,7 +536,7 @@ resources:
       # - arn:aws:iam::768512802988:policy/appointment-dev-frontend-cache-invalidation
       enable_ecr_image_push: True
       ecr_repositories:
-        - thunderbird/appointment
+        - sleepy2608/fabroom
       enable_fargate_deployments: True
       fargate_clusters:
         - appointment-dev-fargate-backend

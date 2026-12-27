@@ -26,7 +26,7 @@ const appointmentLoggedInNavItems = [
 </script>
 
 <template>
-  <StandardFooter contributeToThisSiteUrl="https://github.com/thunderbird/appointment">
+  <StandardFooter contributeToThisSiteUrl="https://github.com/Sleepy2608/FabRoom">
     <template #default>
       <nav class="appointment-navigation">
         <div class="top-row">

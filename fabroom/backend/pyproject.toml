@@ -1,7 +1,7 @@
 [project]
 name = "appointment"
 version = "1.10.0"
-description = "Backend component to Thunderbird Appointment"
+description = "Backend API for FabRoom meeting room booking platform"
 requires-python = ">3.12"
 dynamic = ["dependencies"]
 
@@ -9,8 +9,8 @@ dynamic = ["dependencies"]
 run-command = "appointment.main:cli"
 
 [project.urls]
-homepage = "https://appointment.day"
-repository = "https://github.com/thunderbird/appointment.git"
+homepage = "https://github.com/Sleepy2608/FabRoom"
+repository = "https://github.com/Sleepy2608/FabRoom.git"
 
 [project.optional-dependencies]
 cli = [

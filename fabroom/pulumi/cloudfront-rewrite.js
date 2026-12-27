@@ -67,7 +67,7 @@ async function handler(event) {
   }
 
   // If empty, then add a slash!
-  // Required by AWS, see https://github.com/thunderbird/appointment/pull/510/
+  // Required by AWS, see https://github.com/Sleepy2608/FabRoom
   if (request.uri === "") {
     request.uri = "/";
   }

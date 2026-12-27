@@ -1,4 +1,4 @@
-### Thunderbird Appointment Backend Strings
+### FabRoom Backend Strings
 
 # Locale code
 locale = en

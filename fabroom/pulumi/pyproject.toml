@@ -1,7 +1,7 @@
 [project]
-name = "appointment-pulumi"
+name = "fabroom-pulumi"
 version = "0.0.1"
-description = "Pulumi-based infrastructure code for Appointment"
+description = "Pulumi-based infrastructure code for FabRoom"
 requires-python = ">3.12"
 dynamic = ["dependencies"]
 
@@ -9,8 +9,8 @@ dynamic = ["dependencies"]
 run-command = "appointment.main:cli"
 
 [project.urls]
-homepage = "https://appointment.tb.pro"
-repository = "https://github.com/thunderbird/appointment"
+homepage = "https://github.com/Sleepy2608/FabRoom"
+repository = "https://github.com/Sleepy2608/FabRoom"
 
 [project.optional-dependencies]
 dev = [

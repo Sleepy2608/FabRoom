@@ -112,7 +112,7 @@ export const useScheduleStore = defineStore('schedules', () => {
     }
 
     if (value?.detail instanceof Array) {
-      // TODO: Move logic to backend (https://github.com/thunderbird/appointment/issues/270)
+      // TODO: Move logic to backend (https://github.com/Sleepy2608/FabRoom)
 
       // List of fields to units
       const fieldUnits = {

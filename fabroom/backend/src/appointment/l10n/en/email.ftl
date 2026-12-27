@@ -1,18 +1,15 @@
-### Thunderbird Appointment Backend Email Strings
+### FabRoom Backend Email Strings
 
 ## General
 
--brand-name = Thunderbird Appointment
--brand-footer = You are receiving this email because you signed up on our website for the Thunderbird Appointment Beta.
+-brand-name = FabRoom
+-brand-footer = You are receiving this email from FabRoom meeting room booking system.
 
-                Copyright © 2025 MZLA Technologies. All rights reserved.
-                MZLA Technologies 149 New Montgomery St., 4th Floor San Francisco, CA 94501 USA
-
-mail-brand-logo = Appointment
+mail-brand-logo = FabRoom
 mail-brand-contact-form = contact form
-mail-brand-reply-hint = Have questions? Thunderbird is here to help. Get in touch using the { $contact_form_link }.
+mail-brand-reply-hint = Have questions? FabRoom team is here to help. Get in touch using the { $contact_form_link }.
 
-mail-brand-footer = Thunderbird Technologies Corporation. Proudly part of the Mozilla family.
+mail-brand-footer = FabRoom - Innovation Center.
 mail-brand-footer-privacy = Privacy Policy
 mail-brand-footer-legal = Legal
 mail-brand-footer-participation = Participation Guidelines

@@ -2,8 +2,8 @@
 
 ### Special variables used throughout this file
 
-# Update this value to update all containers based on the thunderbird/appointment image
-.apmt_image: &APMT_IMAGE 768512802988.dkr.ecr.eu-central-1.amazonaws.com/thunderbird/appointment:9e3ad0c8c3216d934eafc116ee205de38922dbf9
+# Update this value to update all containers based on the sleepy2608/fabroom image
+.apmt_image: &APMT_IMAGE 768512802988.dkr.ecr.eu-central-1.amazonaws.com/sleepy2608/fabroom:9e3ad0c8c3216d934eafc116ee205de38922dbf9
 
 # These variables are common to Accounts application environments. Some tasks will require additional configuration.
 .app_env: &VAR_APP_ENV {name: "APP_ENV", value: "stage"}
@@ -546,9 +546,9 @@ resources:
 
       registries:
         celery:
-          - arn:aws:ecr:eu-central-1:768512802988:repository/thunderbird/appointment*
+          - arn:aws:ecr:eu-central-1:768512802988:repository/sleepy2608/fabroom*
         flower:
-          - arn:aws:ecr:eu-central-1:768512802988:repository/thunderbird/appointment*
+          - arn:aws:ecr:eu-central-1:768512802988:repository/sleepy2608/fabroom*
 
       secrets:
         celery:

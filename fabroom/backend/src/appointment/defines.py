@@ -24,8 +24,8 @@ APP_ENV_PROD = 'prod'
 # warning only - do not use for trust/allowlist checks.
 DEV_ONLY_HOSTNAMES = ('localhost', '127.0.0.1', '::1', '0.0.0.0')
 
-APP_NAME = 'Appointment'
-APP_NAME_SHORT = 'apmt'
+APP_NAME = 'FabRoom'
+APP_NAME_SHORT = 'fabroom'
 
 # External legal pages
 PRIVACY_POLICY_URL = 'https://tb.pro/privacy'

@@ -30,7 +30,7 @@ def upgrade() -> None:
     # Note: This is a repair migration since d44b0832307c was introduced before the HEAD.
     #       and ended up not being ran on staging, breaking the connection status column.
     #
-    # See: https://github.com/thunderbird/appointment/pull/1509#discussion_r2894699341
+    # See: https://github.com/Sleepy2608/FabRoom
     if not _status_column_missing(connection):
         return
 

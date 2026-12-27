@@ -89,7 +89,7 @@ jobs:
       - name: Build, tag, and push backend image to Amazon ECR
         id: build-backend
         env:
-          ECR_TAG: '${{ steps.login-ecr.outputs.registry }}/thunderbird/appointment:${{ github.sha }}'
+          ECR_TAG: '${{ steps.login-ecr.outputs.registry }}/sleepy2608/fabroom:${{ github.sha }}'
           RELEASE_VERSION: ${{ github.sha }}
         run: |
           # Build a docker container and

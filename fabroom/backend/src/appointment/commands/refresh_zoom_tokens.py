@@ -70,7 +70,7 @@ def run():
                 )
 
                 # TODO: Send an email to the Subscriber
-                # https://github.com/thunderbird/appointment/issues/1662
+                # https://github.com/Sleepy2608/FabRoom
                 failed += 1
     finally:
         db.close()
